@@ -12204,7 +12204,8 @@ HTML;
             if ($state['State'] === self::STATE_ALARM) {
                 if ($sensor['RetriggerAlarm']
                     && !$this->IsSensorBypassed($sensor)
-                    && ($sensor['AlwaysActive'] || $this->IsSensorRelevantForMode($sensor, $state['Mode']))) {
+                    && ($sensor['AlwaysActive'] || (AlarmStateMachine::isArmingMode($state['Mode'])
+                        && $this->IsSensorRelevantForMode($sensor, $state['Mode'])))) {
                     $retriggered[$partitionID] = [
                         'Source'      => $this->ResolveSensorDisplayName($sensor),
                         'ForceNormal' => $sensor['AlwaysActive']
@@ -12303,6 +12304,7 @@ HTML;
     /**
      * Re-triggers selected sensors in the main area while it is already in Alarm.
      * This deliberately ignores entry delay: a repeated alarm is immediate.
+     * An alarm raised while disarmed has no arming mode and only 24/7 sensors are eligible.
      *
      * @param list<array<string,mixed>> $sensors
      */
@@ -12312,9 +12314,10 @@ HTML;
         foreach ($sensors as $sensor) {
             if (!$sensor['Enabled']
                 || $sensor['VariableID'] !== $variableID
+                || (!$sensor['AlwaysActive'] && (!AlarmStateMachine::isArmingMode($mode)
+                    || !$this->IsSensorRelevantForMode($sensor, $mode)))
                 || $this->IsSensorBypassed($sensor)
-                || $this->GetSensorTriggerState($sensor) !== true
-                || (!$sensor['AlwaysActive'] && (!$this->IsSensorRelevantForMode($sensor, $mode)))) {
+                || $this->GetSensorTriggerState($sensor) !== true) {
                 continue;
             }
             $partitionID = $this->DefaultPartitionID();

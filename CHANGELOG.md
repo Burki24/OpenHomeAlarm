@@ -4,6 +4,11 @@
 
 ## Korrigiert
 
+- Normale Sensoren werden bei einem laufenden 24/7-Alarm ohne Scharfmodus
+  fehlerfrei verarbeitet. Sie aktualisieren die Scharfschaltbereitschaft,
+  ohne den Alarm zu verlängern. Freigegebene 24/7-Sensoren können den Alarm
+  weiterhin erneut auslösen. Das gilt für `main` und Zusatzbereiche.
+
 - Das Quittieren des Alarmgedächtnisses über `main` löscht nach einer
   gemeinsamen Vorprüfung alle Bereichsgedächtnisse atomar. Solange noch ein
   Bereich alarmiert oder ein Alarmausgang aktiv ist, bleibt die vollständige

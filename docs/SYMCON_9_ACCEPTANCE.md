@@ -145,6 +145,7 @@ kurze Beobachtung mit Zeitstempel eintragen.
 | E-05 | Alarmierende Störung aktivieren | Alarm wird unabhängig vom Scharfmodus ausgelöst | Offen | |
 | E-06 | Informative Störung aktivieren und beheben | Störungsstatus und Aktionen für Auftreten/Behebung sind korrekt; Scharfschaltung bleibt entsprechend der Konfiguration möglich | Offen | |
 | E-07 | Störungsvariable löschen oder unlesbar machen | Eingang wird sicherheitsgerichtet als Störung behandelt | Offen | |
+| E-08 | Im unscharfen Zustand einen 24/7-Sensor in `main` und einem Zusatzbereich auslösen und wieder auf seinen Normalwert setzen. Während des laufenden Alarms normale Sensoren mit und ohne Alarmverlängerung auslösen. Nach einem Symcon-Neustart wiederholen und anschließend den für Alarmverlängerung freigegebenen 24/7-Sensor erneut auslösen | Normale Sensoren aktualisieren die Scharfschaltbereitschaft ohne Fehler, verändern den laufenden Alarm aber nicht. Der freigegebene 24/7-Sensor kann ihn erneut auslösen. Beide Bereiche behalten bis zum kontrollierten Beenden den Zustand „Alarm“ ohne Scharfmodus | Offen | |
 
 ### F. Code-Schutz und Bedienwege
 

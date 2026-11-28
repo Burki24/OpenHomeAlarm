@@ -513,6 +513,86 @@ assertAlarmDuration(
     'A selected sensor must renew the alarm duration and record the re-trigger while Alarm is active.'
 );
 
+// An alarm raised while disarmed must keep monitoring 24/7 sensors without evaluating normal sensors against mode None.
+$testVariables[7002] = $testVariables[7001];
+$testVariables[7003] = $testVariables[7001];
+$testValues = [7001 => false, 7002 => false, 7003 => false];
+$unarmedAlarm = new OpenHomeAlarm();
+$unarmedAlarm->Create();
+$unarmedAlarm->TestSetPropertyInteger('AlarmDurationSeconds', 30);
+$unarmedAlarm->TestSetPropertyString('Partitions', json_encode([
+    ['Enabled' => true, 'ID' => 'main', 'Name' => 'House'],
+    ['Enabled' => true, 'ID' => 'garage', 'Name' => 'Garage']
+], JSON_THROW_ON_ERROR));
+$bothPartitions = ['Partition_main' => true, 'Partition_garage' => true];
+$unarmedAlarm->TestSetPropertyString('Sensors', json_encode([
+    array_replace(alarmDurationSensor(7001), $bothPartitions),
+    array_replace(alarmDurationSensor(7002), [
+        'Name'           => 'Water sensor',
+        'AlwaysActive'   => true,
+        'RetriggerAlarm' => true
+    ], $bothPartitions),
+    array_replace(alarmDurationSensor(7003), [
+        'Name'           => 'Motion sensor',
+        'RetriggerAlarm' => true
+    ], $bothPartitions)
+], JSON_THROW_ON_ERROR));
+$unarmedAlarm->ApplyChanges();
+$testValues[7002] = true;
+$unarmedAlarm->MessageSink(4, 7002, VM_UPDATE, [true, true, false]);
+$testValues[7002] = false;
+$unarmedAlarm->MessageSink(5, 7002, VM_UPDATE, [false, true, true]);
+
+foreach ([false, true] as $restore) {
+    if ($restore) {
+        $unarmedAlarm->ApplyChanges();
+    }
+    $historyBefore = $unarmedAlarm->GetEventHistory();
+    $alarmsBefore = json_decode($unarmedAlarm->GetControlState(), true, 512, JSON_THROW_ON_ERROR)['Partitions'];
+    foreach ([7001, 7003] as $sensorID) {
+        $testValues[$sensorID] = true;
+        $unarmedAlarm->MessageSink(6, $sensorID, VM_UPDATE, [true, true, false]);
+    }
+    $alarmsAfter = json_decode($unarmedAlarm->GetControlState(), true, 512, JSON_THROW_ON_ERROR)['Partitions'];
+    foreach (['main', 'garage'] as $partitionID) {
+        assertAlarmDuration(
+            $alarmsAfter[$partitionID]['Mode']['Name'] === 'none'
+            && $alarmsAfter[$partitionID]['State']['Name'] === 'alarm'
+            && $alarmsAfter[$partitionID]['Alarm']['OutputActive'] === true
+            && $alarmsAfter[$partitionID]['Alarm']['MemoryActive'] === true
+            && $alarmsAfter[$partitionID]['Alarm']['LastSource'] === 'Water sensor'
+            && $alarmsAfter[$partitionID]['Alarm'] === $alarmsBefore[$partitionID]['Alarm'],
+            'Normal sensors must leave the original unarmed 24/7 alarm and its memory intact.'
+        );
+        assertAlarmDuration(
+            $alarmsBefore[$partitionID]['Modes']['away']['Ready'] === true
+            && $alarmsAfter[$partitionID]['Modes']['away']['Ready'] === false,
+            'Normal sensors must still update arming readiness during an unarmed 24/7 alarm.'
+        );
+    }
+    assertAlarmDuration(
+        $unarmedAlarm->GetEventHistory() === $historyBefore,
+        'Normal sensors must not log a retrigger during an unarmed 24/7 alarm.'
+    );
+    foreach ([7001, 7003] as $sensorID) {
+        $testValues[$sensorID] = false;
+        $unarmedAlarm->MessageSink(7, $sensorID, VM_UPDATE, [false, true, true]);
+    }
+}
+
+$testValues[7002] = true;
+$unarmedAlarm->MessageSink(8, 7002, VM_UPDATE, [true, true, false]);
+$unarmedAlarmHistory = json_decode($unarmedAlarm->GetEventHistory(), true, 512, JSON_THROW_ON_ERROR);
+$retriggeredPartitions = array_column(array_filter(
+    $unarmedAlarmHistory,
+    static fn (array $event): bool => $event['Event'] === 'alarm_retriggered' && $event['Source'] === 'Water sensor'
+), 'PartitionID');
+sort($retriggeredPartitions);
+assertAlarmDuration(
+    $retriggeredPartitions === ['garage', 'main'],
+    'A 24/7 sensor configured to retrigger must still renew the alarm in every assigned area.'
+);
+
 // Persisted deadlines restore the remaining timeout after ApplyChanges/restart.
 $testActions = [];
 $restart = new OpenHomeAlarm();

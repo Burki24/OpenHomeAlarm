@@ -618,6 +618,12 @@ Manuelle Sensorüberbrückungen können ausschließlich im Zustand **Unscharf** 
 
 Beim Unscharfschalten werden laufende Eingangs- und Ausgangsverzögerungen immer beendet. Ist der Alarmausgang zu diesem Zeitpunkt noch aktiv, wird er zuerst zurückgesetzt. Die optionale **Einmalige Aktion nach vollständigem Unscharfschalten** wird anschließend genau einmal ausgeführt, sobald der letzte zuvor aktive Alarmbereich erfolgreich unscharf ist. Dabei ist unerheblich, ob zuvor eine Verzögerung, ein Scharfzustand oder ein Alarm aktiv war. Bleibt ein anderer Bereich aktiv, war die Anlage bereits vollständig unscharf oder wurde eine Scharfschaltung intern wegen fehlender Bereitschaft abgebrochen, bleibt die Aktion aus. Werden mehrere Bereiche gemeinsam oder über `main` deaktiviert, wird sie nicht pro Bereich vervielfacht. Die Timer für Eingangs- und Ausgangsverzögerung sowie die Alarmdauer verwenden persistierte Ablaufzeitpunkte und werden nach `ApplyChanges()` bzw. einem Symcon-Neustart mit der verbleibenden Zeit wiederhergestellt.
 
+Läuft in einem Bereich ein 24/7-Alarm ohne Scharfmodus, können nur 24/7-Sensoren
+mit aktivierter Option **Alarm bei erneuter Auslösung verlängern** den Alarm
+durch eine erneute Auslösung verlängern. Normale Sensoren fließen weiterhin
+in die Scharfschaltbereitschaft ein. Der 24/7-Sensor kann zum Normalwert
+zurückkehren, während der Alarm weiterläuft.
+
 Für eine einmalig gewählte Scharfschaltung darf ein bereits ausgelöster Sensor nur dann automatisch überbrückt werden, wenn am Sensor **Automatische Überbrückung erlauben** aktiviert wurde. Die Freigabe allein bewirkt nichts. Sobald ein so überbrückter Sensor seinen Normalzustand erreicht, wird er wieder überwacht und kann beim nächsten Auslösen Alarm geben. Nicht verfügbare Sensoren, 24/7-Sensoren und blockierende Störungen sind ausgeschlossen. Diese automatische Überbrückung bleibt über Neustarts erhalten, endet spätestens beim Unscharfschalten und wird in Status, Kachel, IPSView und Ereignisprotokoll sichtbar. Die bisherige manuelle Überbrückung bleibt dagegen bis zum Unscharfschalten bestehen. Hat ein Sensor während eines Symcon-Ausfalls geschlossen und wieder geöffnet, ist dieser Zwischenzustand nicht zuverlässig erkennbar; bei einem weiterhin ausgelösten Wert bleibt seine automatische Überbrückung deshalb bestehen.
 
 ### Kameras als Voralarm oder bestätigten Alarm verwenden
