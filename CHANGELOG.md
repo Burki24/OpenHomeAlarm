@@ -4,6 +4,11 @@
 
 ## Korrigiert
 
+- Die IPSView-WebContent-Ausgabe übernimmt beim Einbetten nicht mehr die
+  umgebende Oberfläche, etwa das klassische WebFront. Beim Abschalten der
+  IPSView-Ausgabe wird das erzeugte HTML entfernt. Die WebContent-Variable und
+  ihre Verknüpfungen bleiben erhalten.
+
 - Normale Sensoren werden bei einem laufenden 24/7-Alarm ohne Scharfmodus
   fehlerfrei verarbeitet. Sie aktualisieren die Scharfschaltbereitschaft,
   ohne den Alarm zu verlängern. Freigegebene 24/7-Sensoren können den Alarm

@@ -22,27 +22,43 @@
         } catch (_) { return null; }
     }
 
-    function start(environment) {
-        const document = environment.document;
-        const message = document.getElementById('oha-ipsview-error');
+    function start(environment, root) {
+        if (!root) return;
+        const message = root.querySelector('[data-oha-ipsview-error]');
+        const frame = root.querySelector('[data-oha-ipsview-frame]');
+        if (!message || !frame) return;
         let configuration = {};
         try {
-            configuration = JSON.parse(document.getElementById('oha-ipsview-config').textContent);
+            configuration = JSON.parse(root.querySelector('[data-oha-ipsview-config]').textContent);
         } catch (_) { /* The visible error below remains authoritative. */ }
         const url = dashboardURL(configuration, environment);
         if (!url) {
-            message.textContent = configuration.error || 'Die OpenHomeAlarm-Ansicht konnte nicht geladen werden.';
+            message.textContent = configuration?.error || 'Die OpenHomeAlarm-Ansicht konnte nicht geladen werden.';
             message.hidden = false;
             return;
         }
-        environment.location.replace(url);
+
+        // Only replace a dedicated loader document, never an HTTP host or a shared document.
+        const {body} = environment.document;
+        const {protocol, href} = environment.location;
+        if (root.parentElement === body && body.childElementCount === 1
+            && (protocol === 'data:' || href === 'about:blank' || href === 'about:srcdoc')) {
+            environment.location.replace(url);
+            return;
+        }
+
+        frame.title = configuration.title || 'OpenHomeAlarm';
+        frame.src = url;
+        frame.hidden = false;
     }
 
     if (typeof module !== 'undefined' && module.exports) module.exports = {dashboardURL, start};
     if (!global.document) return;
+    const root = global.document.currentScript?.closest('[data-oha-ipsview-loader]');
+    if (!root) return;
     if (global.document.readyState === 'loading') {
-        global.document.addEventListener('DOMContentLoaded', () => start(global), {once: true});
+        global.document.addEventListener('DOMContentLoaded', () => start(global, root), {once: true});
     } else {
-        start(global);
+        start(global, root);
     }
 }(typeof window === 'undefined' ? globalThis : window));

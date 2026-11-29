@@ -54,13 +54,15 @@ assertIPSView(
         && str_contains($module, "file_get_contents(__DIR__ . '/visualization/ipsview-loader.js')")
         && str_contains($module, 'protected function VisualizationAssetDirectory(): string')
         && str_contains($module, "return __DIR__ . '/visualization';")
-        && str_contains($module, 'id="oha-ipsview-error"')
-        && !str_contains($module, 'id="oha-ipsview-dashboard"')
+        && str_contains($module, '<div data-oha-ipsview-loader>')
+        && str_contains($module, '<p data-oha-ipsview-error role="status" hidden>')
+        && str_contains($module, '<iframe data-oha-ipsview-frame')
+        && str_contains($ipsViewLoader, "currentScript?.closest('[data-oha-ipsview-loader]')")
         && str_contains($ipsViewLoader, 'originResolver.resolve(environment)')
         && str_contains($ipsViewLoader, "url.searchParams.set('token', configuration.token)")
         && str_contains($ipsViewLoader, 'environment.location.replace(url)')
         && str_contains($ipsViewLoader, 'message.hidden = false;'),
-    'The IPSView variable must replace its opaque document with the stable authenticated dashboard, use a WebHook-safe asset directory and show loader failures.'
+    'The IPSView variable must scope its loader, frame and error to its own wrapper and use a WebHook-safe asset directory.'
 );
 assertIPSView(
     str_contains($module, '$this->RegisterHook($this->IPSViewHookAddress());')

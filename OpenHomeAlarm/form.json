@@ -385,6 +385,10 @@
                         },
                         {
                             "type": "Label",
+                            "caption": "Turn off IPSView HTML output here if you do not use it. The alarm system and Symcon tile continue to operate."
+                        },
+                        {
+                            "type": "Label",
                             "caption": "Configure the shared IPSView style used by the standalone HTML page."
                         },
                         {

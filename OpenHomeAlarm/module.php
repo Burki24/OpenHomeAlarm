@@ -8533,6 +8533,8 @@ PHP,
     private function UpdateIPSViewHTML(): void
     {
         if (!$this->IsIPSViewHTMLPageEnabled()) {
+            $this->ClearDisabledIPSViewLoader();
+
             return;
         }
 
@@ -8540,6 +8542,36 @@ PHP,
             self::IDENT_IPSVIEW_ALARM,
             $this->GetIPSViewHTML()
         );
+    }
+
+    /** Removes generated loader HTML while retaining the output variable and its references. */
+    private function ClearDisabledIPSViewLoader(): void
+    {
+        try {
+            $variableID = $this->IPSViewHTMLVariableID(self::IDENT_IPSVIEW_ALARM);
+            if ($variableID <= 0) {
+                return;
+            }
+
+            $html = GetValue($variableID);
+            if (!is_string($html) || (!str_contains($html, '<script id="oha-ipsview-config"')
+                && !str_contains($html, '<script data-oha-ipsview-config'))) {
+                return;
+            }
+
+            $ident = $this->IPSViewHTMLModuleVariableIdent(self::IDENT_IPSVIEW_ALARM, $variableID);
+            if ($ident !== null) {
+                $cleared = $this->SetValue($ident, '') !== false;
+            } else {
+                $cleared = !(IPS_GetObject($variableID)['ObjectIsReadOnly'] ?? false)
+                    && SetValueString($variableID, '');
+            }
+            if (!$cleared) {
+                $this->AlarmDebug(__FUNCTION__, __LINE__, 'FEHLER', 'Der IPSView-Loader konnte nicht aus der WebContent-Variable entfernt werden.');
+            }
+        } catch (Throwable $exception) {
+            $this->AlarmDebug(__FUNCTION__, __LINE__, 'FEHLER', 'Der IPSView-Loader konnte nicht aus der WebContent-Variable entfernt werden.', ['Fehlertyp' => $exception::class]);
+        }
     }
 
     /**
@@ -8568,32 +8600,29 @@ PHP,
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
     <title>OpenHomeAlarm</title>
-    <style>
-        html, body {
-            width: 100%;
-            height: 100%;
-            margin: 0;
-            padding: 0;
-            border: 0;
-            overflow: hidden;
-            background: transparent;
-        }
-        p {
-            box-sizing: border-box;
-            margin: 0;
-            padding: 1rem;
-            color: #8b1e1e;
-            font: 600 14px/1.45 sans-serif;
-        }
-        [hidden] {
-            display: none !important;
-        }
-    </style>
 </head>
 <body>
-    <p id="oha-ipsview-error" role="status" hidden></p>
-    <script id="oha-ipsview-config" type="application/json">{$configuration}</script>
-    <script>{$loader}</script>
+    <div data-oha-ipsview-loader>
+        <style>
+            [data-oha-ipsview-loader] > [data-oha-ipsview-frame]:not([hidden]) {
+                display: block;
+                width: 100%;
+                height: clamp(18rem, 70vh, 48rem);
+                border: 0;
+            }
+            [data-oha-ipsview-loader] > [data-oha-ipsview-error] {
+                box-sizing: border-box;
+                margin: 0;
+                padding: 1rem;
+                color: #8b1e1e;
+                font: 600 14px/1.45 sans-serif;
+            }
+        </style>
+        <p data-oha-ipsview-error role="status" hidden></p>
+        <iframe data-oha-ipsview-frame title="OpenHomeAlarm" referrerpolicy="no-referrer" hidden></iframe>
+        <script data-oha-ipsview-config type="application/json">{$configuration}</script>
+        <script>{$loader}</script>
+    </div>
 </body>
 </html>
 HTML;

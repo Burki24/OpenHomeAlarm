@@ -5,6 +5,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/symcon-runtime.php';
 
 const VARIABLE_PRESENTATION_VALUE_PRESENTATION = '{3319437D-7CDE-699D-750A-3C6A3841FA75}';
+const VARIABLETYPE_STRING = 3;
 const VM_UPDATE = 10603;
 
 /** @var array<int,array<string,mixed>> */
@@ -63,6 +64,20 @@ function GetValue(int $variableID): mixed
     }
 
     return $testValues[$variableID];
+}
+
+function IPS_GetObject(int $objectID): array
+{
+    return ['ParentID' => 0, 'ObjectIsReadOnly' => false];
+}
+
+function SetValueString(int $variableID, string $value): bool
+{
+    global $testValues;
+
+    $testValues[$variableID] = $value;
+
+    return true;
 }
 
 class IPSModuleStrict
@@ -1547,5 +1562,29 @@ assertControlApi(
         && (json_decode($mainExternalEvent->GetControlState(), true, 512, JSON_THROW_ON_ERROR)['Partitions']['main']['State']['Name'] ?? null) === 'alarm',
     'An approved external source mapped to main must use the established main-area alarm path.'
 );
+
+$ipsViewOutput = new class() extends OpenHomeAlarm {
+    public int $InstanceID = 12345;
+
+    protected function MaintainVariable(string $ident, string $name, int $type, array $presentation, int $position, bool $keep): bool
+    {
+        throw new RuntimeException('A moved WebContent output must be retained by ID rather than recreated.');
+    }
+};
+$ipsViewOutput->Create();
+$ipsViewOutput->TestSetAttributeString('IPSViewHTMLVariableIDs', '{"IPSViewAlarm":"2003"}');
+$testValues[2003] = '<script id="oha-ipsview-config" type="application/json">{}</script><script>location.replace(url)</script>';
+$ipsViewOutput->ApplyChanges();
+assertControlApi($testValues[2003] === '', 'Disabling IPSView must clear the old generated loader even for a moved output.');
+assertControlApi($ipsViewOutput->TestVisualizationValue() !== null, 'Disabling IPSView must continue publishing the tile state.');
+$testValues[2003] = '<p>Custom content</p>';
+$ipsViewOutput->ApplyChanges();
+assertControlApi($testValues[2003] === '<p>Custom content</p>', 'Disabled IPSView must preserve unrelated HTML.');
+$ipsViewOutput->TestSetPropertyInteger('EnableIPSView', 1);
+$ipsViewOutput->ApplyChanges();
+assertControlApi(str_contains($testValues[2003], '<div data-oha-ipsview-loader>'), 'Re-enabling IPSView must republish to the existing output ID.');
+$ipsViewOutput->TestSetPropertyInteger('EnableIPSView', 0);
+$ipsViewOutput->ApplyChanges();
+assertControlApi($testValues[2003] === '', 'Disabling IPSView must also clear the revised generated wrapper.');
 
 fwrite(STDOUT, "OpenHomeAlarm control API checks passed.\n");

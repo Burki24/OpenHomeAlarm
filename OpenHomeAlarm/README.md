@@ -1485,11 +1485,9 @@ wird dieser Bereich wieder angezeigt, sofern er weiterhin vorhanden und aktiv
 ist; andernfalls fällt die Ansicht auf `main` zurück. Die Auswahl auf einem
 Smartphone verändert damit nicht die Anzeige eines anderen Geräts.
 Unscharfschaltcodes und vollständige Bedienzustände werden nicht im
-Browserspeicher abgelegt. Damit diese lokale Auswahl auch in der nativen
-IPSView-App einen Seitenwechsel oder App-Neustart übersteht, enthält die
-WebContent-Variable nur einen transparenten Rahmen. Das eigentliche Dashboard
-wird darin von der stabilen, instanzbezogenen und token-geschützten
-OpenHomeAlarm-WebHook-Adresse geladen.
+Browserspeicher abgelegt. Die IPSView-App lädt das Dashboard von der stabilen,
+instanzbezogenen und token-geschützten OpenHomeAlarm-WebHook-Adresse. So kann
+die App die lokale Auswahl nach einem Seitenwechsel oder Neustart wieder lesen.
 
 In der Kachel öffnet das **Zahnrad oben rechts neben Aktualisieren** die
 Einstellung des Bediengeräts. In IPSView erscheint dafür im Sicherheitsstatus
@@ -1647,9 +1645,12 @@ alle nicht freigegebenen WebHook-Methoden werden abgewiesen. Da IPSView und die
 Symcon-Vorschau WebContent als isoliertes Dokument ausführen können, ermittelt
 der Loader die tatsächliche Symcon-HTTP-Herkunft vor dem Laden. Kann diese
 Herkunft nicht bestimmt werden, erscheint eine konkrete Fehlermeldung statt
-einer leeren Fläche. Das über den WebHook ausgelieferte Dashboard lädt seine
-HTML-, CSS- und JavaScript-Dateien über den festen Modulpfad, weil Symcon
-WebHook-Aufrufe mit einem synthetischen PHP-Dateipfad ausführt.
+einer leeren Fläche. In einem isolierten IPSView-Dokument öffnet der Loader
+die Dashboard-Adresse direkt. In einem umgebenden HTTP-Dokument lädt er das
+Dashboard nur innerhalb der WebContent-Einbettung. Das über den WebHook
+ausgelieferte Dashboard lädt seine HTML-, CSS- und JavaScript-Dateien über den
+festen Modulpfad, weil Symcon WebHook-Aufrufe mit einem synthetischen
+PHP-Dateipfad ausführt.
 
 Das klassische WebFront ist keine unterstützte Bedienoberfläche des Moduls.
 Unterstützt und gemeinsam gepflegt werden ausschließlich die native
@@ -1657,7 +1658,14 @@ HTML-SDK-Kachel und die IPSView-WebContent-Seite. Individuelle klassische
 WebFront-Seiten können die dokumentierten `OHA_*`-Funktionen verwenden, müssen
 aber vom Anwender selbst gestaltet und gepflegt werden.
 
-Wird die IPSView-Ausgabe deaktiviert, bleibt eine bereits angelegte Variable zunächst mit ihrer Objekt-ID, ihrem Inhalt und bestehenden Verknüpfungen erhalten; sie wird lediglich nicht mehr aktualisiert. Im Konfigurationsformular kann der Nutzer anschließend selbst entscheiden, ob sie weiter bestehen bleiben oder nach ausdrücklicher Bestätigung gelöscht werden soll. Bei einer erneuten Aktivierung wird eine vorhandene Variable wiederverwendet.
+Wer die Ausgabe nicht nutzt, entfernt unter **Ansicht → IPSView** den Haken
+bei **IPSView-HTML-Ausgabe bereitstellen** und übernimmt die Änderungen. Der
+WebHook für IPSView ist dann inaktiv und das von OpenHomeAlarm erzeugte
+Loader-HTML wird aus der WebContent-Variable entfernt. Objekt-ID und
+Verknüpfungen bleiben erhalten. Alarmüberwachung und native Symcon-Kachel
+bleiben in Betrieb. Bei erneuter Aktivierung füllt das Modul dieselbe Variable
+wieder. Eine Löschung der Variable ist nur nach ausdrücklicher Bestätigung
+im Instanzformular möglich.
 
 Für die Darstellung stehen gemeinsame Stilquellen zur Verfügung: **Benutzerdefinierter Stil**, **IPSView-Standardstil**, **Helle Vorgabe**, **Dunkle Vorgabe**, ein validiertes **Style Profile V1** sowie die zentralen Vorgaben **Hell**, **Dunkel**, **Warm**, **Kühl**, **Erdig**, **Wasser** und **Sonnig**. Beim IPSView-Standardstil wird ein in Symcon hinterlegtes `.ipsView`-Medienobjekt ausgewählt; der Helper übernimmt daraus ausschließlich freigegebene globale Stylewerte. Style Profile V1 lädt eine vollständige validierte Gestaltung aus einem Medienobjekt. Änderungen an ausgewählten Medienobjekten aktualisieren die HTML-Seite automatisch. Der benutzerdefinierte Stil erlaubt dieselben universellen Einstellungen für View-, Seiten-, Label-, Bedienelement- und Popupflächen, normale/aktive/inaktive Texte, Icons, Rahmen, Linien, Akzent-, Informations-, positive, warnende und kritische Zustände sowie Typografie, Schatten, Deckkraft und Verlaufsstärke. Zusätzlich enthält die gemeinsame Bearbeitungsmaske einen eingeklappten Expertenbereich für die gruppierten nativen IPSView-Farben. Einzelne native Werte werden erst nach Aktivierung der jeweiligen Überschreibung wirksam und erben andernfalls weiterhin ihre semantische Grundfarbe. OpenHomeAlarm ordnet seine fachlichen Zustände nur noch diesen gemeinsamen Stilrollen zu und definiert keine eigene IPSView-Farbpalette mehr. Der View-Hintergrund bildet die vollständige HTML-Box, der Seitenhintergrund die Informationskarten und Inhaltsbereiche; normale, aktive und inaktive Bedienelemente verwenden ausschließlich die zugehörigen Bedienelementflächen. Primärtext wird ausschließlich für normalen Inhalt und Werte verwendet. Eyebrows, Abschnittskennzeichnungen und Feldnamen nutzen die Label-Schrift, Beschreibungen die sekundäre Schrift, zurückhaltende Hinweise die Faint-Schrift und neutrale Symbole die Iconfarbe. Die aktive beziehungsweise inaktive Schrift wird auch auf den sichtbaren Text des jeweiligen Bedienelements angewendet. Dadurch führt dieselbe Farbeinstellung in allen Modulen zur gleichen semantischen Änderung.
 
@@ -1908,8 +1916,8 @@ eigene Skripte und Automationen als Benutzervertrag vorgesehen.
 
 Kachel und IPSView-Ausgabe nutzen die gemeinsame Eingabebehandlung aus `Symcon_ModuleHelper`. Sie normalisiert Mausrad-Deltas und ermittelt bei von IPSView umadressierten Ereignissen den Bereich unter der letzten tatsächlichen Mausposition. Listen und Dialoginhalte scrollen innerhalb ihres Bereichs; vorhandener Karten-/Diagrammzoom bleibt komponentenspezifisch. Verschachtelte teilnehmende HTML-Frames geben ausschließlich UI-Eingaben über den zentralen Vertrag weiter. Ctrl-/Meta-Mausrad bleibt beim Host. Eine vollständige Funktionsprüfung unterscheidet den IPSView-Webclient von der nativen IPSView-App.
 
-Die IPSView-WebContent-Variable wechselt beim Öffnen vollständig auf das
-token-geschützte HTTP-Dashboard der OpenHomeAlarm-Instanz. Es wird nicht in
-einem zusätzlichen inneren Frame dargestellt. Dadurch besitzt die Ansicht
-auch in der nativen IPSView-App eine beständige HTTP-Herkunft und kann den
-zuletzt angezeigten Alarmbereich nach einem Seitenwechsel wiederherstellen.
+Im eigenen WebContent-Dokument der nativen IPSView-App öffnet der Loader das
+Dashboard direkt. Wird der Loader in eine bestehende Seite eingebettet, bleibt
+das Dashboard auf seine Einbettung beschränkt. Dadurch kann eine WebContent-
+Variable im klassischen WebFront auch beim automatischen Anzeigen der
+Objektstruktur die umgebende Seite nicht mehr übernehmen.
