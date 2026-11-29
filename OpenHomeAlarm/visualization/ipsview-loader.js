@@ -38,15 +38,16 @@
             return;
         }
 
-        // Only replace a dedicated loader document, never an HTTP host or a shared document.
         const {body} = environment.document;
+        const dedicatedDocument = root.parentElement === body && body.childElementCount === 1;
         const {protocol, href} = environment.location;
-        if (root.parentElement === body && body.childElementCount === 1
-            && (protocol === 'data:' || href === 'about:blank' || href === 'about:srcdoc')) {
+        // Only replace a dedicated non-HTTP loader document.
+        if (dedicatedDocument && (protocol === 'data:' || href === 'about:blank' || href === 'about:srcdoc')) {
             environment.location.replace(url);
             return;
         }
 
+        root.dataset.ohaIpsviewLayout = dedicatedDocument ? 'viewport' : 'container';
         frame.title = configuration.title || 'OpenHomeAlarm';
         frame.src = url;
         frame.hidden = false;

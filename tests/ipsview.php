@@ -65,6 +65,12 @@ assertIPSView(
     'The IPSView variable must scope its loader, frame and error to its own wrapper and use a WebHook-safe asset directory.'
 );
 assertIPSView(
+    preg_match('/\[data-oha-ipsview-layout="viewport"\]\s*\{[^}]*position:\s*fixed;[^}]*inset:\s*0;/s', $module) === 1
+        && preg_match('/\[data-oha-ipsview-layout="container"\]\s*\{[^}]*height:\s*100%;/s', $module) === 1
+        && preg_match('/\[data-oha-ipsview-frame\]:not\(\[hidden\]\)\s*\{[^}]*height:\s*100%;/s', $module) === 1,
+    'The embedded frame must fill its loader instead of imposing a viewport height cap on IPSView.'
+);
+assertIPSView(
     str_contains($module, '$this->RegisterHook($this->IPSViewHookAddress());')
         && str_contains($module, "return 'openhomealarm/' . \$this->InstanceID;"),
     'Every instance must register a unique IPSView action WebHook.'

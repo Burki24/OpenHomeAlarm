@@ -9197,10 +9197,27 @@ PHP,
 <body>
     <div data-oha-ipsview-loader>
         <style>
+            [data-oha-ipsview-loader][data-oha-ipsview-layout="viewport"] {
+                position: fixed;
+                inset: 0;
+            }
+            [data-oha-ipsview-loader][data-oha-ipsview-layout="container"] {
+                position: relative;
+                height: 100%;
+            }
+            /* Reserve usable space only when the host leaves the wrapper's height automatic. */
+            [data-oha-ipsview-loader][data-oha-ipsview-layout="container"]::before {
+                content: "";
+                display: block;
+                height: clamp(18rem, 70vh, 48rem);
+                max-height: 100%;
+            }
             [data-oha-ipsview-loader] > [data-oha-ipsview-frame]:not([hidden]) {
                 display: block;
+                position: absolute;
+                inset: 0;
                 width: 100%;
-                height: clamp(18rem, 70vh, 48rem);
+                height: 100%;
                 border: 0;
             }
             [data-oha-ipsview-loader] > [data-oha-ipsview-error] {

@@ -4,6 +4,9 @@
 
 ## Korrigiert
 
+- Das IPSView-Dashboard nutzt bei vorgegebener Größe die volle Höhe der
+  HTML-Box. Damit bleiben auch die unteren Bereiche des Dashboards erreichbar.
+
 - Die IPSView-WebContent-Ausgabe übernimmt beim Einbetten nicht mehr die
   umgebende Oberfläche, etwa das klassische WebFront. Beim Abschalten der
   IPSView-Ausgabe wird das erzeugte HTML entfernt. Die WebContent-Variable und

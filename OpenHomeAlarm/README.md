@@ -1674,12 +1674,13 @@ alle nicht freigegebenen WebHook-Methoden werden abgewiesen. Da IPSView und die
 Symcon-Vorschau WebContent als isoliertes Dokument ausführen können, ermittelt
 der Loader die tatsächliche Symcon-HTTP-Herkunft vor dem Laden. Kann diese
 Herkunft nicht bestimmt werden, erscheint eine konkrete Fehlermeldung statt
-einer leeren Fläche. In einem isolierten IPSView-Dokument öffnet der Loader
-die Dashboard-Adresse direkt. In einem umgebenden HTTP-Dokument lädt er das
-Dashboard nur innerhalb der WebContent-Einbettung. Das über den WebHook
-ausgelieferte Dashboard lädt seine HTML-, CSS- und JavaScript-Dateien über den
-festen Modulpfad, weil Symcon WebHook-Aufrufe mit einem synthetischen
-PHP-Dateipfad ausführt.
+einer leeren Fläche. Ein eigenständiges Loader-Dokument mit `data:`- oder
+`about:`-Adresse öffnet die Dashboard-Adresse direkt. In einem HTTP-Dokument
+lädt nur der innere Rahmen das Dashboard. Es füllt die verfügbare Höhe der
+HTML-Box. Ohne vorgegebene Containerhöhe erhält die Einbettung eine lesbare
+Standardhöhe. Das über den WebHook ausgelieferte Dashboard lädt seine HTML-,
+CSS- und JavaScript-Dateien über den festen Modulpfad, weil Symcon
+WebHook-Aufrufe mit einem synthetischen PHP-Dateipfad ausführt.
 
 Das klassische WebFront ist keine unterstützte Bedienoberfläche des Moduls.
 Unterstützt und gemeinsam gepflegt werden ausschließlich die native

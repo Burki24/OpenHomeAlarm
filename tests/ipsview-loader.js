@@ -46,6 +46,7 @@ function loaderContext(href, standalone = true, config = configuration) {
     const navigations = [];
     const body = {childElementCount: standalone ? 1 : 3};
     const root = {
+        dataset: {},
         parentElement: standalone ? body : {},
         querySelector(selector) {
             return {
@@ -85,6 +86,7 @@ assert.equal(
 );
 assert.equal(native.message.hidden, true);
 assert.equal(native.frame.hidden, true);
+assert.equal(native.root.dataset.ohaIpsviewLayout, undefined);
 
 const webFront = loaderContext('https://symcon.example.invalid/webfront/', false);
 const second = {...configuration, path: '/hook/openhomealarm/23456', token: 'b'.repeat(32)};
@@ -96,12 +98,18 @@ assert.equal(webFront.frame.src, dashboardURL(configuration, webFront.environmen
 assert.equal(secondOutput.frame.src, dashboardURL(second, webFront.environment));
 assert.equal(webFront.frame.hidden, false);
 assert.equal(secondOutput.frame.hidden, false);
+assert.equal(webFront.root.dataset.ohaIpsviewLayout, 'container');
+assert.equal(secondOutput.root.dataset.ohaIpsviewLayout, 'container');
 
-for (const [href, standalone] of [['https://symcon.example.invalid/view/', true], ['about:srcdoc', false]]) {
+for (const [href, standalone, layout] of [
+    ['https://symcon.example.invalid/view/', true, 'viewport'],
+    ['about:srcdoc', false, 'container']
+]) {
     const embedded = loaderContext(href, standalone);
     start(embedded.environment, embedded.root);
     assert.deepEqual(embedded.navigations, [], 'Only dedicated non-HTTP loader documents may be replaced.');
     assert.equal(embedded.frame.src, dashboardURL(configuration, embedded.environment));
+    assert.equal(embedded.root.dataset.ohaIpsviewLayout, layout);
 }
 
 const invalid = loaderContext('https://symcon.example.invalid/webfront/', false, {...configuration, token: 'invalid'});
@@ -109,6 +117,7 @@ start(invalid.environment, invalid.root);
 assert.deepEqual(invalid.navigations, []);
 assert.equal(invalid.frame.src, '');
 assert.equal(invalid.message.hidden, false, 'Invalid dashboard configuration must only show a local error.');
+assert.equal(invalid.root.dataset.ohaIpsviewLayout, undefined);
 
 const detached = loaderContext('https://symcon.example.invalid/webfront/', false);
 start(detached.environment, null);
