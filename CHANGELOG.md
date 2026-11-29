@@ -51,6 +51,12 @@
 
 ## Neu
 
+- Unter **Wartungsmodus** können Symcon-Administratoren eine vollständig
+  unscharfe OpenHomeAlarm-Instanz für Wartungsarbeiten pausieren. Die Pause
+  bleibt bei Neustarts erhalten, gilt auch für 24/7-Sensoren und wird in
+  Kachel und IPSView angezeigt. Beim Fortsetzen prüft OpenHomeAlarm die
+  aktuellen Eingänge. Beide Wechsel erscheinen im Ereignisprotokoll.
+
 - Die neuen Scharfschaltfunktionen `OHA_ArmWithSource()`,
   `OHA_ArmHomeWithSource()`, `OHA_ArmAwayWithSource()`,
   `OHA_ArmNightWithSource()`, `OHA_ArmPartitionWithSource()` und

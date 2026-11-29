@@ -21,3 +21,25 @@ function TestSetKernelRunlevel(int $runlevel): void
 
     $testKernelRunlevel = $runlevel;
 }
+
+/** @var array<string,bool> */
+$testSemaphores = [];
+
+function IPS_SemaphoreEnter(string $name, int $timeout): bool
+{
+    global $testSemaphores;
+    if (isset($testSemaphores[$name])) {
+        return false;
+    }
+    $testSemaphores[$name] = true;
+
+    return true;
+}
+
+function IPS_SemaphoreLeave(string $name): bool
+{
+    global $testSemaphores;
+    unset($testSemaphores[$name]);
+
+    return true;
+}

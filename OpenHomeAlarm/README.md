@@ -166,6 +166,33 @@ Bereichs-IDs sind installationsabhängig.
 vollständig unscharfer Anlage übernommen. Laufende Sicherheitszustände können
 dadurch nicht unbemerkt durch eine neue Konfiguration verändert werden.
 
+### Wartungsmodus für die gesamte Instanz
+
+Öffnen Sie in der Symcon-Verwaltungskonsole die OpenHomeAlarm-Instanz und
+wählen Sie unter **Wartungsmodus** die Schaltfläche **Alarmüberwachung
+pausieren**. Bestätigen Sie die Rückfrage. Die Schaltfläche wirkt sofort und
+erfordert einen Symcon-Administrator.
+
+- Die Pause ist erst möglich, wenn alle Alarmbereiche unscharf und alle
+  Alarmausgänge zurückgesetzt sind. Bei einem scharfen Bereich, einem Countdown
+  oder einem aktiven Alarm nennt die Rückmeldung den betroffenen Bereich.
+  Gespeicherte Alarme lassen sich nach der Wartung weiterhin quittieren.
+- Während der Pause überwacht OpenHomeAlarm auch die 24/7-Sensoren und
+  Störungseingänge nicht. Schaltbefehle, Wochenpläne und externe Alarmereignisse
+  sind gesperrt. Kachel und IPSView zeigen den Wartungsmodus an. Konfiguration,
+  Ereignisprotokoll und Diagnose bleiben zugänglich.
+- Die Pause bleibt nach **Änderungen übernehmen**, nach einer
+  Konfigurationswiederherstellung in derselben Instanz und nach einem
+  Symcon-Neustart aktiv. Wählen Sie **Alarmüberwachung fortsetzen**, um die
+  Eingänge neu prüfen zu lassen. Ausgelöste 24/7-Sensoren oder neu aktive
+  alarmierende Störungseingänge können sofort einen Alarm auslösen. Verpasste Wochenpläne
+  bis einschließlich der Minute des Fortsetzens und alte externe Ereignisse
+  werden nicht nachgeholt.
+
+`OHA_GetControlState()` liefert den Wartungszustand im Boolean-Feld
+`MaintenancePaused`. Die bisherigen Bereichszustände behalten ihre Bedeutung.
+Beide Wechsel werden im Systemprotokoll erfasst.
+
 ### Konfigurationsfehler erkennen
 
 Kann OpenHomeAlarm eine Konfiguration nicht übernehmen, zeigt der
@@ -800,6 +827,8 @@ resultierenden `State`. Wichtige Statuswerte sind:
 | `partition_not_armed` | Der Bereich überwachte zu diesem Zeitpunkt keine normalen Alarmquellen. |
 | `mode_not_allowed` | Die Quelle ist für den aktiven Scharfmodus nicht freigegeben. |
 | `source_disabled` | Die bekannte Quelle ist deaktiviert. |
+| `maintenance_paused` | Die Wartungspause ist aktiv oder wird gerade umgeschaltet. Das Ereignis bleibt ohne Wirkung. |
+| `event_before_resume` | Der Zeitstempel des Ereignisses liegt vor oder in der Sekunde des letzten Fortsetzens. Das Ereignis bleibt ohne Wirkung. |
 | `api_disabled` | Die gesamte Schnittstelle ist deaktiviert. |
 
 `OHA_GetExternalAlarmEventApi($InstanzID)` liefert die eigenständige

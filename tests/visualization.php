@@ -436,11 +436,17 @@ assertVisualization(
     'Partition sensor operations must forward their complete JSON payload instead of reducing it to a boolean.'
 );
 assertVisualization(
-    str_contains($module, "'Diagnostics'      => \$diagnostics")
+    preg_match('/\x27Diagnostics\x27\s*=>\s*\$diagnostics/', $module) === 1
         && str_contains($javascript, 'const items = Array.isArray(diagnostics?.Items) ? diagnostics.Items : [];')
         && str_contains($javascript, 'ohaRenderDiagnostics(selectedState);')
         && str_contains($css, '.oha-diagnostic-row[data-status="missing"]'),
     'Native and IPSView dashboards must render the shared diagnostics payload and highlight unavailable inputs.'
+);
+assertVisualization(
+    str_contains($javascript, 'ohaState.MaintenancePaused')
+        && str_contains($javascript, "ohaTranslate('Monitoring is paused for all areas. This includes 24/7 sensors and fault inputs.')")
+        && str_contains($css, '.oha-shell[data-state="maintenance"] .oha-hero'),
+    'Both dashboards must display the maintenance warning from the shared control state.'
 );
 assertVisualization(
     str_contains($javascript, 'function ohaDiagnosticProblemCount(items)')

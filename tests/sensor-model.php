@@ -136,6 +136,11 @@ class IPSModuleStrict
         return is_string($value) ? $value : '';
     }
 
+    protected function ReadAttributeInteger(string $name): int
+    {
+        return (int) ($this->attributes[$name] ?? 0);
+    }
+
     protected function WriteAttributeString(string $name, string $value): void
     {
         $this->attributes[$name] = $value;

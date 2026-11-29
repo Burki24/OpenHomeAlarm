@@ -194,7 +194,9 @@ function ohaEventCaption(eventName) {
         fault_activated: 'System fault detected',
         fault_cleared: 'System fault cleared',
         alarm_action_executed: 'Alarm action executed',
-        alarm_notification_sent: 'Alarm notification sent'
+        alarm_notification_sent: 'Alarm notification sent',
+        maintenance_paused: 'Alarm monitoring paused',
+        maintenance_resumed: 'Alarm monitoring resumed'
     };
 
     return ohaTranslate(captions[eventName] ?? eventName);
@@ -691,16 +693,19 @@ function ohaRefreshVisibleCountdown() {
 function ohaRenderHero(state) {
     const root = document.getElementById('ohaRoot');
     const stateName = state.State.Name;
+    const paused = Boolean(ohaState.MaintenancePaused);
     const countdownActive = stateName === 'exit_delay' || stateName === 'entry_delay';
 
-    root.dataset.state = stateName;
+    root.dataset.state = paused ? 'maintenance' : stateName;
     document.getElementById('heroEyebrow').textContent = ohaHeroEyebrow(state);
-    document.getElementById('stateLabel').textContent = ohaStateCaption(stateName);
-    document.getElementById('heroMessage').textContent = ohaHeroMessage(state);
+    document.getElementById('stateLabel').textContent = paused ? ohaTranslate('Maintenance mode') : ohaStateCaption(stateName);
+    document.getElementById('heroMessage').textContent = paused
+        ? ohaTranslate('Monitoring is paused for all areas. This includes 24/7 sensors and fault inputs.')
+        : ohaHeroMessage(state);
     document.getElementById('modeLabel').textContent = ohaModeCaption(state.Mode.Name);
     const stateIcon = document.querySelector('#stateIcon i');
     if (stateIcon) {
-        stateIcon.className = `fa-light ${ohaStateIcon(stateName)}`;
+        stateIcon.className = `fa-light ${paused ? 'fa-pause' : ohaStateIcon(stateName)}`;
     }
 
     const countdown = document.getElementById('heroCountdown');
@@ -892,7 +897,7 @@ function ohaRenderSummary(state) {
 
     document.getElementById('summaryMonitoringLabel').textContent = ohaTranslate('Monitoring');
     document.getElementById('summaryMonitoringValue').textContent = ohaTranslate(
-        monitoringActive ? 'Active' : (ohaAnyModeReady(state) ? 'Ready' : 'Not ready')
+        ohaState.MaintenancePaused ? 'Paused' : (monitoringActive ? 'Active' : (ohaAnyModeReady(state) ? 'Ready' : 'Not ready'))
     );
 
     document.getElementById('summaryFaultLabel').textContent = ohaTranslate('System status');
@@ -1068,7 +1073,7 @@ function ohaRenderSensorManagement(state) {
     const list = document.getElementById('sensorManagementList');
     const operations = ohaCollectSensorOperations(state);
 
-    panel.hidden = operations.length === 0;
+    panel.hidden = Boolean(ohaState.MaintenancePaused) || operations.length === 0;
     list.replaceChildren();
     if (panel.hidden) {
         return;
@@ -1423,7 +1428,11 @@ function ohaRender() {
     ohaRenderEventHistory(selectedState);
     ohaRenderDiagnostics(selectedState);
     ohaUpdateOperationsLayout();
+    document.getElementById('armingSection').hidden = Boolean(ohaState.MaintenancePaused);
     ohaRenderArming(selectedState);
+    if (ohaState.MaintenancePaused) {
+        ohaRenderArmTargets(false);
+    }
     ohaRenderInlineCodepad(selectedState);
     ohaRenderDisarm(selectedState);
     ohaScheduleCodeLockRefresh(selectedState);
@@ -1485,6 +1494,9 @@ function ohaHandleTransportError(ident, error) {
 }
 
 function ohaRequestAction(ident, value) {
+    if (ohaState?.MaintenancePaused && !['RefreshVisualization', 'ExportEventHistory', 'ExportDiagnostics'].includes(ident)) {
+        return;
+    }
     if (typeof requestAction === 'function') {
         requestAction(ident, ohaNativeActionEnvelope(value));
         return;

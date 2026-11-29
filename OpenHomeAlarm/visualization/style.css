@@ -529,7 +529,8 @@ html:not(.oha-ipsview) .oha-shell {
 }
 
 .oha-shell[data-state="exit_delay"] .oha-hero,
-.oha-shell[data-state="entry_delay"] .oha-hero {
+.oha-shell[data-state="entry_delay"] .oha-hero,
+.oha-shell[data-state="maintenance"] .oha-hero {
     --oha-state-color: var(--oha-warning);
     --oha-state-soft: var(--oha-warning-soft);
     --oha-state-gradient: var(--oha-gradient-warning);

@@ -150,6 +150,11 @@ ihre zugehörigen automatisierten Prüfungen und Praxisfälle der
   gültige Quellen bleiben nur für den zugehörigen verzögerten Schaltvorgang
   erhalten. Blockierende Sensoren bleiben als Ablehnungsgrund sichtbar.
 - Fehlende Sensor- oder Störungsvariablen werden sichtbar und sicherheitsgerichtet behandelt.
+- Administratoren können die gesamte Instanz zu Wartungszwecken pausieren. Dazu
+  müssen alle Bereiche unscharf und alle Alarmausgänge zurückgesetzt sein. Die
+  Pause bleibt über Konfigurationsänderungen und Neustarts erhalten und stoppt
+  auch die 24/7-Überwachung. Beim Fortsetzen werden die aktuellen Eingänge
+  geprüft. Das Alarmgedächtnis bleibt beim Wechsel erhalten.
 - Externe Alarmereignisse können ausschließlich einen bereits scharfen,
   freigegebenen Bereich unmittelbar in Alarm versetzen. Ereignisse aus
   unbekannten/deaktivierten Quellen, unscharfen Bereichen, nicht freigegebenen

@@ -82,6 +82,7 @@ class OpenHomeAlarm extends IPSModuleStrict
     private const VISUALIZATION_ACTION_TRANSPORT = 'openhomealarm-visualization';
     private const VISUALIZATION_ACTION_TRANSPORT_VERSION = 1;
     private const STATUS_ACTIVE = 102;
+    private const STATUS_MAINTENANCE_PAUSED = 104;
     private const STATUS_INVALID_PARTITIONS = 201;
     private const STATUS_INVALID_CONFIGURATION = 202;
     private const STATUS_INVALID_AUTOMATIC_ARMING = 203;
@@ -146,6 +147,8 @@ class OpenHomeAlarm extends IPSModuleStrict
     private const EVENT_AUTOMATIC_ARMING_REJECTED = 'automatic_arming_rejected';
     private const EVENT_ALARM_ACTION_EXECUTED = 'alarm_action_executed';
     private const EVENT_ALARM_NOTIFICATION_SENT = 'alarm_notification_sent';
+    private const EVENT_MAINTENANCE_PAUSED = 'maintenance_paused';
+    private const EVENT_MAINTENANCE_RESUMED = 'maintenance_resumed';
 
     private const EVENT_HISTORY_LIMIT = 200;
     private const RECENT_EVENT_DISPLAY_LIMIT = 200;
@@ -312,6 +315,9 @@ class OpenHomeAlarm extends IPSModuleStrict
     private const ATTRIBUTE_APPLIED_SECURITY_CONFIGURATION = 'AppliedSecurityConfiguration';
     private const ATTRIBUTE_EXTERNAL_EVENT_TOKEN = 'ExternalAlarmEventToken';
     private const ATTRIBUTE_EXTERNAL_EVENT_RECEIPTS = 'ExternalAlarmEventReceipts';
+    private const ATTRIBUTE_MAINTENANCE_PAUSED = 'MaintenancePaused';
+    private const ATTRIBUTE_MAINTENANCE_RESUMED_AT = 'MaintenanceResumedAt';
+    private const BUFFER_RUNTIME_ADMISSION = 'RuntimeAdmission';
 
     private const SECURITY_CONFIGURATION_SNAPSHOT_PREFIX = 'v2:';
     private const ATTRIBUTE_IPSVIEW_TOKEN_1 = 'IPSViewToken1';
@@ -357,6 +363,7 @@ class OpenHomeAlarm extends IPSModuleStrict
     private string $alarmDebugOperation = '';
     private int $alarmDebugSequence = 0;
     private string $visualizationClientName = '';
+    private string $localRuntimeAdmission = '';
 
     /**
      * Registers the persistent configuration, runtime state, timers and status variables.
@@ -453,6 +460,8 @@ class OpenHomeAlarm extends IPSModuleStrict
             $this->RegisterPersistentJsonCache(self::ATTRIBUTE_PASSAGE_RUNTIME);
             $this->RegisterAttributeString(self::ATTRIBUTE_APPLIED_SECURITY_CONFIGURATION, '');
             $this->RegisterAttributeString(self::ATTRIBUTE_EXTERNAL_EVENT_TOKEN, '');
+            $this->RegisterAttributeInteger(self::ATTRIBUTE_MAINTENANCE_PAUSED, 0);
+            $this->RegisterAttributeInteger(self::ATTRIBUTE_MAINTENANCE_RESUMED_AT, 0);
             $this->RegisterPersistentJsonCache(self::ATTRIBUTE_EXTERNAL_EVENT_RECEIPTS);
             $this->RegisterAttributeInteger(self::ATTRIBUTE_IPSVIEW_TOKEN_1, 0);
             $this->RegisterAttributeInteger(self::ATTRIBUTE_IPSVIEW_TOKEN_2, 0);
@@ -912,6 +921,11 @@ class OpenHomeAlarm extends IPSModuleStrict
         $debugFailed = false;
         $this->BeginAlarmDebug(__FUNCTION__, __LINE__);
         try {
+            $runtimeOperation = $this->BeginRuntimeOperation(allowPaused: true);
+            if (!$runtimeOperation) {
+                throw new RuntimeException($this->Translate('OpenHomeAlarm is processing another operation. Please try again.'));
+            }
+
             if ($this->DiscardPendingConfigurationChangesWhileLocked()) {
                 return;
             }
@@ -990,6 +1004,9 @@ class OpenHomeAlarm extends IPSModuleStrict
             ]);
             throw $debugException;
         } finally {
+            if ($runtimeOperation ?? false) {
+                $this->EndRuntimeOperation();
+            }
             $this->EndAlarmDebug(__FUNCTION__, __LINE__, $debugResult, $debugFailed, true);
         }
     }
@@ -1030,7 +1047,8 @@ class OpenHomeAlarm extends IPSModuleStrict
                     'IPSView',
                     $this->OpenHomeAlarmIPSViewColorGuide()
                 );
-                if ($this->IsSecurityConfigurationLocked()) {
+                $configurationLocked = $this->IsSecurityConfigurationLocked();
+                if ($configurationLocked) {
                     $this->LockSecurityConfigurationFields($form['elements']);
                     array_unshift($form['elements'], [
                         'type'    => 'Label',
@@ -1045,6 +1063,7 @@ class OpenHomeAlarm extends IPSModuleStrict
                         )
                     ]);
                 }
+                $this->InsertMaintenanceForm($form, $configurationLocked ? 2 : 1);
             }
 
             if (isset($form['actions']) && is_array($form['actions'])) {
@@ -1130,6 +1149,14 @@ class OpenHomeAlarm extends IPSModuleStrict
         $debugFailed = false;
         $this->BeginAlarmDebug(__FUNCTION__, __LINE__, ['Aktion' => $Ident]);
         try {
+            if ($Ident === 'SetMaintenancePaused') {
+                if (!is_bool($Value) || !IPS_IsAdministrator()) {
+                    throw new RuntimeException($this->Translate('Only a Symcon administrator can change maintenance mode from the instance form.'));
+                }
+                $this->SetMaintenancePaused($Value);
+
+                return;
+            }
             if ($this->HandleIPSViewHTMLPageAction($Ident, $Value)) {
                 return;
             }
@@ -1166,6 +1193,7 @@ class OpenHomeAlarm extends IPSModuleStrict
         $debugFailed = false;
         $this->BeginAlarmDebug(__FUNCTION__, __LINE__);
         try {
+            $paused = $this->IsMaintenancePaused();
             $partitions = $this->ReadConfiguredPartitions();
             $defaultPartition = AlarmPartitionRegistry::defaultPartition($partitions);
             $configurationErrors = [];
@@ -1186,7 +1214,7 @@ class OpenHomeAlarm extends IPSModuleStrict
             $faultInputs = $this->FaultInputsForPartition($allFaultInputs, $defaultPartition['ID']);
             $sensorReadiness = $this->EvaluateReadinessStatus($sensors);
             $readiness = $this->ApplyFaultBlockingToReadiness($sensorReadiness['readiness'], $faultInputs);
-            if ($configurationError !== '') {
+            if ($configurationError !== '' || $paused) {
                 $readiness = $this->UnavailableReadiness();
             }
             $state = $this->ReadAlarmState();
@@ -1225,6 +1253,9 @@ class OpenHomeAlarm extends IPSModuleStrict
             );
             $mainCapabilities['CanClearAlarmMemory'] = $alarmMemory
                 && $this->CanClearCompleteSystemAlarmMemory($partitionRuntime, $partitionAlarmStates);
+            if ($paused) {
+                $mainCapabilities = $this->DisableControlCapabilities($mainCapabilities);
+            }
 
             $partitionState = [
                 'Mode'            => $identity['Mode'],
@@ -1290,7 +1321,7 @@ class OpenHomeAlarm extends IPSModuleStrict
                     $this->EvaluateReadinessStatus($partitionSensors)['readiness'],
                     $partitionFaults
                 );
-                if ($configurationError !== '') {
+                if ($configurationError !== '' || $paused) {
                     $partitionReadiness = $this->UnavailableReadiness();
                 }
                 $partitionIsDisarmed = $runtime['State'] === self::STATE_DISARMED;
@@ -1315,6 +1346,9 @@ class OpenHomeAlarm extends IPSModuleStrict
                     $signalGeneratorActive && !$partitionSilent,
                     $this->CanRearmPartition($partition['ID'], $runtime)
                 );
+                if ($paused) {
+                    $current['Capabilities'] = $this->DisableControlCapabilities($current['Capabilities']);
+                }
                 $current['Modes'] = [
                     'home'  => $this->BuildControlModeStatus(self::MODE_HOME, $partitionReadiness['home'], $partitionIsDisarmed, $partitionSensors, $partitionFaults, $configurationError),
                     'away'  => $this->BuildControlModeStatus(self::MODE_AWAY, $partitionReadiness['away'], $partitionIsDisarmed, $partitionSensors, $partitionFaults, $configurationError),
@@ -1363,11 +1397,12 @@ class OpenHomeAlarm extends IPSModuleStrict
                 );
             }
             $payload = array_merge([
-                'ApiVersion'       => self::CONTROL_API_VERSION,
-                'DefaultPartition' => $defaultPartition['ID'],
-                'Partitions'       => $partitionPayload,
-                'Diagnostics'      => $diagnostics,
-                'Configuration'    => [
+                'ApiVersion'        => self::CONTROL_API_VERSION,
+                'MaintenancePaused' => $paused,
+                'DefaultPartition'  => $defaultPartition['ID'],
+                'Partitions'        => $partitionPayload,
+                'Diagnostics'       => $diagnostics,
+                'Configuration'     => [
                     'Valid'   => $configurationError === '',
                     'Message' => $configurationError
                 ],
@@ -1521,6 +1556,11 @@ class OpenHomeAlarm extends IPSModuleStrict
         $debugFailed = false;
         $this->BeginAlarmDebug(__FUNCTION__, __LINE__);
         try {
+            $runtimeOperation = $this->BeginRuntimeOperation();
+            if (!$runtimeOperation) {
+                return $debugResult = false;
+            }
+
             if (!$this->HasValidPushoverCredentials()) {
                 $this->AlarmDebug(__FUNCTION__, __LINE__, 'FEHLER', 'Pushover-Zugangsdaten fehlen oder sind ungültig; es wird nichts gesendet.');
 
@@ -1549,6 +1589,9 @@ class OpenHomeAlarm extends IPSModuleStrict
             ]);
             throw $debugException;
         } finally {
+            if ($runtimeOperation ?? false) {
+                $this->EndRuntimeOperation();
+            }
             $this->EndAlarmDebug(__FUNCTION__, __LINE__, $debugResult, $debugFailed, false);
         }
     }
@@ -1655,6 +1698,11 @@ class OpenHomeAlarm extends IPSModuleStrict
         $debugFailed = false;
         $this->BeginAlarmDebug(__FUNCTION__, __LINE__);
         try {
+            $runtimeOperation = $this->BeginRuntimeOperation(allowPaused: true);
+            if (!$runtimeOperation) {
+                return $debugResult = false;
+            }
+
             foreach ($this->ReadPartitionRuntime() as $runtime) {
                 if ($runtime['State'] !== self::STATE_DISARMED || $runtime['Mode'] !== self::MODE_NONE) {
                     throw new RuntimeException('Configuration restore requires every alarm partition to be disarmed.');
@@ -1692,6 +1740,9 @@ class OpenHomeAlarm extends IPSModuleStrict
             ]);
             throw $debugException;
         } finally {
+            if ($runtimeOperation ?? false) {
+                $this->EndRuntimeOperation();
+            }
             $this->EndAlarmDebug(__FUNCTION__, __LINE__, $debugResult, $debugFailed, false);
         }
     }
@@ -1727,6 +1778,11 @@ class OpenHomeAlarm extends IPSModuleStrict
         $debugFailed = false;
         $this->BeginAlarmDebug(__FUNCTION__, __LINE__, ['Bereich' => $partitionID, 'Modus' => $mode, 'VerzögerungSekunden' => $delaySeconds, 'Still' => $silent, 'AktiveSensorenÜberbrücken' => $bypassActiveSensors]);
         try {
+            $runtimeOperation = $this->BeginRuntimeOperation();
+            if (!$runtimeOperation) {
+                return $debugResult = false;
+            }
+
             $source = $this->NormalizeAutomationSource($source);
             if ($source === null) {
                 $this->AlarmDebug(__FUNCTION__, __LINE__, 'AKTION', 'Scharfschaltung abgelehnt: Die Quellenbezeichnung ist länger als 80 Zeichen oder enthält Steuerzeichen.');
@@ -1756,6 +1812,9 @@ class OpenHomeAlarm extends IPSModuleStrict
             ]);
             throw $debugException;
         } finally {
+            if ($runtimeOperation ?? false) {
+                $this->EndRuntimeOperation();
+            }
             $this->EndAlarmDebug(__FUNCTION__, __LINE__, $debugResult, $debugFailed, false);
         }
     }
@@ -1798,6 +1857,11 @@ class OpenHomeAlarm extends IPSModuleStrict
         $debugFailed = false;
         $this->BeginAlarmDebug(__FUNCTION__, __LINE__, ['Bereiche' => $partitionIDs, 'Modus' => $mode, 'VerzögerungSekunden' => $delaySeconds, 'Still' => $silent, 'AktiveSensorenÜberbrücken' => $bypassActiveSensors]);
         try {
+            $runtimeOperation = $this->BeginRuntimeOperation();
+            if (!$runtimeOperation) {
+                return $debugResult = false;
+            }
+
             $source = $this->NormalizeAutomationSource($source);
             if ($source === null) {
                 $this->AlarmDebug(__FUNCTION__, __LINE__, 'AKTION', 'Scharfschaltung abgelehnt: Die Quellenbezeichnung ist länger als 80 Zeichen oder enthält Steuerzeichen.');
@@ -1874,6 +1938,9 @@ class OpenHomeAlarm extends IPSModuleStrict
             ]);
             throw $debugException;
         } finally {
+            if ($runtimeOperation ?? false) {
+                $this->EndRuntimeOperation();
+            }
             $this->EndAlarmDebug(__FUNCTION__, __LINE__, $debugResult, $debugFailed, false);
         }
     }
@@ -1888,6 +1955,11 @@ class OpenHomeAlarm extends IPSModuleStrict
         $debugFailed = false;
         $this->BeginAlarmDebug(__FUNCTION__, __LINE__, ['Bereich' => $partitionID]);
         try {
+            $runtimeOperation = $this->BeginRuntimeOperation();
+            if (!$runtimeOperation) {
+                return $debugResult = false;
+            }
+
             try {
                 $partitionID = $this->ResolveEnabledPartitionID($partitionID);
             } catch (UnexpectedValueException) {
@@ -1910,6 +1982,9 @@ class OpenHomeAlarm extends IPSModuleStrict
             ]);
             throw $debugException;
         } finally {
+            if ($runtimeOperation ?? false) {
+                $this->EndRuntimeOperation();
+            }
             $this->EndAlarmDebug(__FUNCTION__, __LINE__, $debugResult, $debugFailed, false);
         }
     }
@@ -1926,6 +2001,11 @@ class OpenHomeAlarm extends IPSModuleStrict
         $debugFailed = false;
         $this->BeginAlarmDebug(__FUNCTION__, __LINE__, ['Bereiche' => $partitionIDs]);
         try {
+            $runtimeOperation = $this->BeginRuntimeOperation();
+            if (!$runtimeOperation) {
+                return $debugResult = false;
+            }
+
             try {
                 $partitionIDs = $this->ResolveEnabledPartitionIDs($partitionIDs);
             } catch (UnexpectedValueException) {
@@ -1950,6 +2030,9 @@ class OpenHomeAlarm extends IPSModuleStrict
             ]);
             throw $debugException;
         } finally {
+            if ($runtimeOperation ?? false) {
+                $this->EndRuntimeOperation();
+            }
             $this->EndAlarmDebug(__FUNCTION__, __LINE__, $debugResult, $debugFailed, false);
         }
     }
@@ -1961,6 +2044,11 @@ class OpenHomeAlarm extends IPSModuleStrict
         $debugFailed = false;
         $this->BeginAlarmDebug(__FUNCTION__, __LINE__);
         try {
+            $runtimeOperation = $this->BeginRuntimeOperation(allowDuringResume: true);
+            if (!$runtimeOperation) {
+                return;
+            }
+
             $states = $this->ReadPartitionRuntime();
             $pendingArmingClientNames = $this->ReadPendingArmingClientNames();
             $pendingArmingSources = $this->ReadPendingArmingSources();
@@ -2051,6 +2139,9 @@ class OpenHomeAlarm extends IPSModuleStrict
             ]);
             throw $debugException;
         } finally {
+            if ($runtimeOperation ?? false) {
+                $this->EndRuntimeOperation();
+            }
             $this->EndAlarmDebug(__FUNCTION__, __LINE__, $debugResult, $debugFailed, true);
         }
     }
@@ -2088,6 +2179,11 @@ class OpenHomeAlarm extends IPSModuleStrict
         $debugFailed = false;
         $this->BeginAlarmDebug(__FUNCTION__, __LINE__, ['Modus' => $mode, 'VerzögerungSekunden' => $delaySeconds, 'Still' => $silent, 'AktiveSensorenÜberbrücken' => $bypassActiveSensors]);
         try {
+            $runtimeOperation = $this->BeginRuntimeOperation();
+            if (!$runtimeOperation) {
+                return $debugResult = false;
+            }
+
             $source = $this->NormalizeAutomationSource($source);
             $modeValue = AlarmStateMachine::armingModeFromName($mode);
 
@@ -2113,6 +2209,9 @@ class OpenHomeAlarm extends IPSModuleStrict
             ]);
             throw $debugException;
         } finally {
+            if ($runtimeOperation ?? false) {
+                $this->EndRuntimeOperation();
+            }
             $this->EndAlarmDebug(__FUNCTION__, __LINE__, $debugResult, $debugFailed, false);
         }
     }
@@ -2129,6 +2228,11 @@ class OpenHomeAlarm extends IPSModuleStrict
         $debugFailed = false;
         $this->BeginAlarmDebug(__FUNCTION__, __LINE__);
         try {
+            $runtimeOperation = $this->BeginRuntimeOperation(allowPaused: true, allowDuringResume: $SenderID !== 0 || $Message !== IPS_KERNELSTARTED);
+            if (!$runtimeOperation) {
+                return;
+            }
+
             if ($SenderID === 0 && $Message === IPS_KERNELSTARTED) {
                 if (!$this->InitializeRuntimeSafely()) {
                     return;
@@ -2148,7 +2252,7 @@ class OpenHomeAlarm extends IPSModuleStrict
 
                 return;
             }
-            if (!in_array($Message, [VM_UPDATE, OM_UNREGISTER], true)) {
+            if ($this->IsMaintenancePaused() || !in_array($Message, [VM_UPDATE, OM_UNREGISTER], true)) {
                 return;
             }
 
@@ -2225,6 +2329,9 @@ class OpenHomeAlarm extends IPSModuleStrict
             ]);
             throw $debugException;
         } finally {
+            if ($runtimeOperation ?? false) {
+                $this->EndRuntimeOperation();
+            }
             $this->EndAlarmDebug(__FUNCTION__, __LINE__, $debugResult, $debugFailed, true);
         }
     }
@@ -2242,6 +2349,11 @@ class OpenHomeAlarm extends IPSModuleStrict
         $debugFailed = false;
         $this->BeginAlarmDebug(__FUNCTION__, __LINE__);
         try {
+            $runtimeOperation = $this->BeginRuntimeOperation(allowDuringResume: true);
+            if (!$runtimeOperation) {
+                return;
+            }
+
             if (IPS_GetKernelRunlevel() !== KR_READY) {
                 return;
             }
@@ -2263,6 +2375,9 @@ class OpenHomeAlarm extends IPSModuleStrict
             ]);
             throw $debugException;
         } finally {
+            if ($runtimeOperation ?? false) {
+                $this->EndRuntimeOperation();
+            }
             $this->EndAlarmDebug(__FUNCTION__, __LINE__, $debugResult, $debugFailed, true);
         }
     }
@@ -2279,6 +2394,11 @@ class OpenHomeAlarm extends IPSModuleStrict
         $debugFailed = false;
         $this->BeginAlarmDebug(__FUNCTION__, __LINE__);
         try {
+            $runtimeOperation = $this->BeginRuntimeOperation();
+            if (!$runtimeOperation) {
+                return;
+            }
+
             if (IPS_GetKernelRunlevel() !== KR_READY) {
                 return;
             }
@@ -2293,6 +2413,9 @@ class OpenHomeAlarm extends IPSModuleStrict
             ]);
             throw $debugException;
         } finally {
+            if ($runtimeOperation ?? false) {
+                $this->EndRuntimeOperation();
+            }
             $this->EndAlarmDebug(__FUNCTION__, __LINE__, $debugResult, $debugFailed, true);
         }
     }
@@ -2438,6 +2561,11 @@ class OpenHomeAlarm extends IPSModuleStrict
         $debugFailed = false;
         $this->BeginAlarmDebug(__FUNCTION__, __LINE__);
         try {
+            $runtimeOperation = $this->BeginRuntimeOperation();
+            if (!$runtimeOperation) {
+                return $debugResult = false;
+            }
+
             return $debugResult = $this->DisarmInternal('');
         } catch (Throwable $debugException) {
             $debugFailed = true;
@@ -2448,6 +2576,9 @@ class OpenHomeAlarm extends IPSModuleStrict
             ]);
             throw $debugException;
         } finally {
+            if ($runtimeOperation ?? false) {
+                $this->EndRuntimeOperation();
+            }
             $this->EndAlarmDebug(__FUNCTION__, __LINE__, $debugResult, $debugFailed, false);
         }
     }
@@ -2464,6 +2595,11 @@ class OpenHomeAlarm extends IPSModuleStrict
         $debugFailed = false;
         $this->BeginAlarmDebug(__FUNCTION__, __LINE__);
         try {
+            $runtimeOperation = $this->BeginRuntimeOperation();
+            if (!$runtimeOperation) {
+                return $debugResult = false;
+            }
+
             $source = $this->NormalizeAutomationSource($source, true);
             if ($source === null) {
                 $this->AlarmDebug(__FUNCTION__, __LINE__, 'AKTION', 'Unscharfschaltung abgelehnt: Die Quellenbezeichnung ist leer, länger als 80 Zeichen oder enthält Steuerzeichen.');
@@ -2480,6 +2616,9 @@ class OpenHomeAlarm extends IPSModuleStrict
             ]);
             throw $debugException;
         } finally {
+            if ($runtimeOperation ?? false) {
+                $this->EndRuntimeOperation();
+            }
             $this->EndAlarmDebug(__FUNCTION__, __LINE__, $debugResult, $debugFailed, false);
         }
     }
@@ -2497,6 +2636,11 @@ class OpenHomeAlarm extends IPSModuleStrict
         $debugFailed = false;
         $this->BeginAlarmDebug(__FUNCTION__, __LINE__);
         try {
+            $runtimeOperation = $this->BeginRuntimeOperation();
+            if (!$runtimeOperation) {
+                return $debugResult = false;
+            }
+
             $userName = $this->AuthorizedDisarmUser($code);
             if ($userName === false) {
                 return $debugResult = false;
@@ -2512,6 +2656,9 @@ class OpenHomeAlarm extends IPSModuleStrict
             ]);
             throw $debugException;
         } finally {
+            if ($runtimeOperation ?? false) {
+                $this->EndRuntimeOperation();
+            }
             $this->EndAlarmDebug(__FUNCTION__, __LINE__, $debugResult, $debugFailed, false);
         }
     }
@@ -2550,6 +2697,11 @@ class OpenHomeAlarm extends IPSModuleStrict
         $debugFailed = false;
         $this->BeginAlarmDebug(__FUNCTION__, __LINE__);
         try {
+            $runtimeOperation = $this->BeginRuntimeOperation();
+            if (!$runtimeOperation) {
+                return $debugResult = false;
+            }
+
             if ($variableID <= 0 || $timeoutSeconds < 1 || $timeoutSeconds > self::MAX_PASSAGE_TIMEOUT_SECONDS) {
                 return $debugResult = false;
             }
@@ -2637,6 +2789,9 @@ class OpenHomeAlarm extends IPSModuleStrict
             ]);
             throw $debugException;
         } finally {
+            if ($runtimeOperation ?? false) {
+                $this->EndRuntimeOperation();
+            }
             $this->EndAlarmDebug(__FUNCTION__, __LINE__, $debugResult, $debugFailed, false);
         }
     }
@@ -2653,6 +2808,11 @@ class OpenHomeAlarm extends IPSModuleStrict
         $debugFailed = false;
         $this->BeginAlarmDebug(__FUNCTION__, __LINE__, ['Bereiche' => $partitionIDs, 'Variable' => $variableID, 'FreigabeSekunden' => $timeoutSeconds]);
         try {
+            $runtimeOperation = $this->BeginRuntimeOperation();
+            if (!$runtimeOperation) {
+                return $debugResult = false;
+            }
+
             if ($variableID <= 0 || $timeoutSeconds < 1 || $timeoutSeconds > self::MAX_PASSAGE_TIMEOUT_SECONDS) {
                 return $debugResult = false;
             }
@@ -2726,6 +2886,9 @@ class OpenHomeAlarm extends IPSModuleStrict
             ]);
             throw $debugException;
         } finally {
+            if ($runtimeOperation ?? false) {
+                $this->EndRuntimeOperation();
+            }
             $this->EndAlarmDebug(__FUNCTION__, __LINE__, $debugResult, $debugFailed, false);
         }
     }
@@ -2737,6 +2900,11 @@ class OpenHomeAlarm extends IPSModuleStrict
         $debugFailed = false;
         $this->BeginAlarmDebug(__FUNCTION__, __LINE__);
         try {
+            $runtimeOperation = $this->BeginRuntimeOperation(allowDuringResume: true);
+            if (!$runtimeOperation) {
+                return;
+            }
+
             $this->ProcessExpiredPassageGrants($this->ReadConfiguredSensors());
             $this->PublishVisualizationState();
         } catch (Throwable $debugException) {
@@ -2748,6 +2916,9 @@ class OpenHomeAlarm extends IPSModuleStrict
             ]);
             throw $debugException;
         } finally {
+            if ($runtimeOperation ?? false) {
+                $this->EndRuntimeOperation();
+            }
             $this->EndAlarmDebug(__FUNCTION__, __LINE__, $debugResult, $debugFailed, true);
         }
     }
@@ -2786,6 +2957,11 @@ class OpenHomeAlarm extends IPSModuleStrict
         $debugFailed = false;
         $this->BeginAlarmDebug(__FUNCTION__, __LINE__, ['Bereich' => $partitionID, 'Variable' => $variableID]);
         try {
+            $runtimeOperation = $this->BeginRuntimeOperation();
+            if (!$runtimeOperation) {
+                return $debugResult = false;
+            }
+
             try {
                 $partitionID = $this->ResolveEnabledPartitionID($partitionID);
             } catch (UnexpectedValueException) {
@@ -2839,6 +3015,9 @@ class OpenHomeAlarm extends IPSModuleStrict
             ]);
             throw $debugException;
         } finally {
+            if ($runtimeOperation ?? false) {
+                $this->EndRuntimeOperation();
+            }
             $this->EndAlarmDebug(__FUNCTION__, __LINE__, $debugResult, $debugFailed, false);
         }
     }
@@ -2873,6 +3052,11 @@ class OpenHomeAlarm extends IPSModuleStrict
         $debugFailed = false;
         $this->BeginAlarmDebug(__FUNCTION__, __LINE__, ['Bereich' => $partitionID, 'Variable' => $variableID]);
         try {
+            $runtimeOperation = $this->BeginRuntimeOperation();
+            if (!$runtimeOperation) {
+                return $debugResult = false;
+            }
+
             try {
                 $partitionID = $this->ResolveEnabledPartitionID($partitionID);
             } catch (UnexpectedValueException) {
@@ -2918,6 +3102,9 @@ class OpenHomeAlarm extends IPSModuleStrict
             ]);
             throw $debugException;
         } finally {
+            if ($runtimeOperation ?? false) {
+                $this->EndRuntimeOperation();
+            }
             $this->EndAlarmDebug(__FUNCTION__, __LINE__, $debugResult, $debugFailed, false);
         }
     }
@@ -2931,6 +3118,11 @@ class OpenHomeAlarm extends IPSModuleStrict
         $debugFailed = false;
         $this->BeginAlarmDebug(__FUNCTION__, __LINE__);
         try {
+            $runtimeOperation = $this->BeginRuntimeOperation();
+            if (!$runtimeOperation) {
+                return $debugResult = false;
+            }
+
             if ($this->IsSecurityConfigurationLocked()) {
                 return $debugResult = false;
             }
@@ -2952,6 +3144,9 @@ class OpenHomeAlarm extends IPSModuleStrict
             ]);
             throw $debugException;
         } finally {
+            if ($runtimeOperation ?? false) {
+                $this->EndRuntimeOperation();
+            }
             $this->EndAlarmDebug(__FUNCTION__, __LINE__, $debugResult, $debugFailed, false);
         }
     }
@@ -2963,6 +3158,11 @@ class OpenHomeAlarm extends IPSModuleStrict
         $debugFailed = false;
         $this->BeginAlarmDebug(__FUNCTION__, __LINE__, ['Bereich' => $partitionID]);
         try {
+            $runtimeOperation = $this->BeginRuntimeOperation();
+            if (!$runtimeOperation) {
+                return $debugResult = false;
+            }
+
             try {
                 $partitionID = $this->ResolveEnabledPartitionID($partitionID);
             } catch (UnexpectedValueException) {
@@ -2990,6 +3190,9 @@ class OpenHomeAlarm extends IPSModuleStrict
             ]);
             throw $debugException;
         } finally {
+            if ($runtimeOperation ?? false) {
+                $this->EndRuntimeOperation();
+            }
             $this->EndAlarmDebug(__FUNCTION__, __LINE__, $debugResult, $debugFailed, false);
         }
     }
@@ -3006,6 +3209,11 @@ class OpenHomeAlarm extends IPSModuleStrict
         $debugFailed = false;
         $this->BeginAlarmDebug(__FUNCTION__, __LINE__);
         try {
+            $runtimeOperation = $this->BeginRuntimeOperation();
+            if (!$runtimeOperation) {
+                return $debugResult = false;
+            }
+
             return $debugResult = $this->ClearCompleteSystemAlarmMemory();
         } catch (Throwable $debugException) {
             $debugFailed = true;
@@ -3016,6 +3224,9 @@ class OpenHomeAlarm extends IPSModuleStrict
             ]);
             throw $debugException;
         } finally {
+            if ($runtimeOperation ?? false) {
+                $this->EndRuntimeOperation();
+            }
             $this->EndAlarmDebug(__FUNCTION__, __LINE__, $debugResult, $debugFailed, false);
         }
     }
@@ -3027,6 +3238,11 @@ class OpenHomeAlarm extends IPSModuleStrict
         $debugFailed = false;
         $this->BeginAlarmDebug(__FUNCTION__, __LINE__, ['Bereich' => $partitionID]);
         try {
+            $runtimeOperation = $this->BeginRuntimeOperation();
+            if (!$runtimeOperation) {
+                return $debugResult = false;
+            }
+
             try {
                 $partitionID = $this->ResolveEnabledPartitionID($partitionID);
             } catch (UnexpectedValueException) {
@@ -3065,6 +3281,9 @@ class OpenHomeAlarm extends IPSModuleStrict
             ]);
             throw $debugException;
         } finally {
+            if ($runtimeOperation ?? false) {
+                $this->EndRuntimeOperation();
+            }
             $this->EndAlarmDebug(__FUNCTION__, __LINE__, $debugResult, $debugFailed, false);
         }
     }
@@ -3189,6 +3408,11 @@ class OpenHomeAlarm extends IPSModuleStrict
         $debugFailed = false;
         $this->BeginAlarmDebug(__FUNCTION__, __LINE__, ['Bereich' => $partitionID]);
         try {
+            $runtimeOperation = $this->BeginRuntimeOperation();
+            if (!$runtimeOperation) {
+                return $debugResult = false;
+            }
+
             try {
                 $partitionID = $this->ResolveEnabledPartitionID($partitionID);
             } catch (UnexpectedValueException) {
@@ -3211,6 +3435,9 @@ class OpenHomeAlarm extends IPSModuleStrict
             ]);
             throw $debugException;
         } finally {
+            if ($runtimeOperation ?? false) {
+                $this->EndRuntimeOperation();
+            }
             $this->EndAlarmDebug(__FUNCTION__, __LINE__, $debugResult, $debugFailed, false);
         }
     }
@@ -3243,6 +3470,11 @@ class OpenHomeAlarm extends IPSModuleStrict
         $debugFailed = false;
         $this->BeginAlarmDebug(__FUNCTION__, __LINE__, ['Bereich' => $partitionID]);
         try {
+            $runtimeOperation = $this->BeginRuntimeOperation();
+            if (!$runtimeOperation) {
+                return $debugResult = false;
+            }
+
             try {
                 $partitionID = $this->ResolveEnabledPartitionID($partitionID);
             } catch (UnexpectedValueException) {
@@ -3278,6 +3510,9 @@ class OpenHomeAlarm extends IPSModuleStrict
             ]);
             throw $debugException;
         } finally {
+            if ($runtimeOperation ?? false) {
+                $this->EndRuntimeOperation();
+            }
             $this->EndAlarmDebug(__FUNCTION__, __LINE__, $debugResult, $debugFailed, false);
         }
     }
@@ -3289,6 +3524,11 @@ class OpenHomeAlarm extends IPSModuleStrict
         $debugFailed = false;
         $this->BeginAlarmDebug(__FUNCTION__, __LINE__, ['Bereich' => $partitionID]);
         try {
+            $runtimeOperation = $this->BeginRuntimeOperation();
+            if (!$runtimeOperation) {
+                return $debugResult = false;
+            }
+
             if ($this->AuthorizedDisarmUser($code) === false) {
                 return $debugResult = false;
             }
@@ -3303,6 +3543,9 @@ class OpenHomeAlarm extends IPSModuleStrict
             ]);
             throw $debugException;
         } finally {
+            if ($runtimeOperation ?? false) {
+                $this->EndRuntimeOperation();
+            }
             $this->EndAlarmDebug(__FUNCTION__, __LINE__, $debugResult, $debugFailed, false);
         }
     }
@@ -3320,6 +3563,11 @@ class OpenHomeAlarm extends IPSModuleStrict
         $debugFailed = false;
         $this->BeginAlarmDebug(__FUNCTION__, __LINE__);
         try {
+            $runtimeOperation = $this->BeginRuntimeOperation();
+            if (!$runtimeOperation) {
+                return $debugResult = false;
+            }
+
             if (!AlarmPartitionAlarmRegistry::aggregate($this->ReadPartitionAlarmStates())['OutputActive']) {
                 return $debugResult = false;
             }
@@ -3346,6 +3594,9 @@ class OpenHomeAlarm extends IPSModuleStrict
             ]);
             throw $debugException;
         } finally {
+            if ($runtimeOperation ?? false) {
+                $this->EndRuntimeOperation();
+            }
             $this->EndAlarmDebug(__FUNCTION__, __LINE__, $debugResult, $debugFailed, false);
         }
     }
@@ -3357,6 +3608,11 @@ class OpenHomeAlarm extends IPSModuleStrict
         $debugFailed = false;
         $this->BeginAlarmDebug(__FUNCTION__, __LINE__);
         try {
+            $runtimeOperation = $this->BeginRuntimeOperation();
+            if (!$runtimeOperation) {
+                return $debugResult = false;
+            }
+
             if ($this->AuthorizedDisarmUser($code) === false) {
                 return $debugResult = false;
             }
@@ -3371,6 +3627,9 @@ class OpenHomeAlarm extends IPSModuleStrict
             ]);
             throw $debugException;
         } finally {
+            if ($runtimeOperation ?? false) {
+                $this->EndRuntimeOperation();
+            }
             $this->EndAlarmDebug(__FUNCTION__, __LINE__, $debugResult, $debugFailed, false);
         }
     }
@@ -3385,6 +3644,11 @@ class OpenHomeAlarm extends IPSModuleStrict
         $debugFailed = false;
         $this->BeginAlarmDebug(__FUNCTION__, __LINE__);
         try {
+            $runtimeOperation = $this->BeginRuntimeOperation(allowDuringResume: true);
+            if (!$runtimeOperation) {
+                return;
+            }
+
             $states = $this->ReadPartitionAlarmStates();
             $expiredPartitionIDs = AlarmPartitionAlarmRegistry::expiredOutputPartitionIDs($states, time());
             if ($expiredPartitionIDs === []) {
@@ -3448,6 +3712,9 @@ class OpenHomeAlarm extends IPSModuleStrict
             ]);
             throw $debugException;
         } finally {
+            if ($runtimeOperation ?? false) {
+                $this->EndRuntimeOperation();
+            }
             $this->EndAlarmDebug(__FUNCTION__, __LINE__, $debugResult, $debugFailed, true);
         }
     }
@@ -3459,6 +3726,11 @@ class OpenHomeAlarm extends IPSModuleStrict
         $debugFailed = false;
         $this->BeginAlarmDebug(__FUNCTION__, __LINE__);
         try {
+            $runtimeOperation = $this->BeginRuntimeOperation(allowDuringResume: true);
+            if (!$runtimeOperation) {
+                return;
+            }
+
             $states = $this->ReadPartitionAlarmStates();
             if (!AlarmPartitionAlarmRegistry::aggregate($states)['OutputActive']) {
                 $this->ResetExecutedAlarmEscalationActions();
@@ -3581,6 +3853,9 @@ class OpenHomeAlarm extends IPSModuleStrict
             ]);
             throw $debugException;
         } finally {
+            if ($runtimeOperation ?? false) {
+                $this->EndRuntimeOperation();
+            }
             $this->EndAlarmDebug(__FUNCTION__, __LINE__, $debugResult, $debugFailed, true);
         }
     }
@@ -3597,6 +3872,11 @@ class OpenHomeAlarm extends IPSModuleStrict
         $debugFailed = false;
         $this->BeginAlarmDebug(__FUNCTION__, __LINE__);
         try {
+            $runtimeOperation = $this->BeginRuntimeOperation(allowDuringResume: true);
+            if (!$runtimeOperation) {
+                return;
+            }
+
             $this->StopDelayTimer(self::TIMER_EXIT_DELAY, self::ATTRIBUTE_EXIT_DELAY_DEADLINE);
 
             $state = $this->ReadAlarmState();
@@ -3655,6 +3935,9 @@ class OpenHomeAlarm extends IPSModuleStrict
             ]);
             throw $debugException;
         } finally {
+            if ($runtimeOperation ?? false) {
+                $this->EndRuntimeOperation();
+            }
             $this->EndAlarmDebug(__FUNCTION__, __LINE__, $debugResult, $debugFailed, true);
         }
     }
@@ -3668,6 +3951,11 @@ class OpenHomeAlarm extends IPSModuleStrict
         $debugFailed = false;
         $this->BeginAlarmDebug(__FUNCTION__, __LINE__);
         try {
+            $runtimeOperation = $this->BeginRuntimeOperation(allowDuringResume: true);
+            if (!$runtimeOperation) {
+                return;
+            }
+
             $pendingSourceID = $this->ReadAttributeInteger(self::ATTRIBUTE_PENDING_ALARM_SOURCE_ID);
             $this->StopDelayTimer(self::TIMER_ENTRY_DELAY, self::ATTRIBUTE_ENTRY_DELAY_DEADLINE);
 
@@ -3690,6 +3978,9 @@ class OpenHomeAlarm extends IPSModuleStrict
             ]);
             throw $debugException;
         } finally {
+            if ($runtimeOperation ?? false) {
+                $this->EndRuntimeOperation();
+            }
             $this->EndAlarmDebug(__FUNCTION__, __LINE__, $debugResult, $debugFailed, true);
         }
     }
@@ -3707,6 +3998,11 @@ class OpenHomeAlarm extends IPSModuleStrict
         $debugFailed = false;
         $this->BeginAlarmDebug(__FUNCTION__, __LINE__);
         try {
+            $runtimeOperation = $this->BeginRuntimeOperation(allowDuringResume: true);
+            if (!$runtimeOperation) {
+                return;
+            }
+
             $this->RefreshDelayStatus(true);
         } catch (Throwable $debugException) {
             $debugFailed = true;
@@ -3717,6 +4013,9 @@ class OpenHomeAlarm extends IPSModuleStrict
             ]);
             throw $debugException;
         } finally {
+            if ($runtimeOperation ?? false) {
+                $this->EndRuntimeOperation();
+            }
             $this->EndAlarmDebug(__FUNCTION__, __LINE__, $debugResult, $debugFailed, true);
         }
     }
@@ -5456,6 +5755,259 @@ class OpenHomeAlarm extends IPSModuleStrict
         return true;
     }
 
+    private function IsMaintenancePaused(): bool
+    {
+        return $this->ReadAttributeInteger(self::ATTRIBUTE_MAINTENANCE_PAUSED) !== 0;
+    }
+
+    private function LockRuntimeAdmission(): string
+    {
+        $semaphore = 'OpenHomeAlarm.Runtime.' . ($this->InstanceID ?? 0);
+        if (!IPS_SemaphoreEnter($semaphore, 1000)) {
+            throw new RuntimeException($this->Translate('OpenHomeAlarm is processing another operation. Please try again.'));
+        }
+
+        return $semaphore;
+    }
+
+    /** @return array{Active:int,Switching:bool} */
+    private function ReadRuntimeAdmission(): array
+    {
+        $data = method_exists($this, 'GetBuffer')
+            ? $this->GetBuffer(self::BUFFER_RUNTIME_ADMISSION)
+            : $this->localRuntimeAdmission;
+
+        return $data === '' ? ['Active' => 0, 'Switching' => false] : json_decode($data, true, 512, JSON_THROW_ON_ERROR);
+    }
+
+    /** @param array{Active:int,Switching:bool} $state */
+    private function WriteRuntimeAdmission(array $state): void
+    {
+        $data = json_encode($state, JSON_THROW_ON_ERROR);
+        if (!method_exists($this, 'SetBuffer')) {
+            $this->localRuntimeAdmission = $data;
+        } elseif (!$this->SetBuffer(self::BUFFER_RUNTIME_ADMISSION, $data)) {
+            throw new RuntimeException('Unable to update OpenHomeAlarm runtime admission.');
+        }
+    }
+
+    // Reserve the operation without holding the semaphore across configured actions.
+    // An action may call back into OpenHomeAlarm.
+    private function BeginRuntimeOperation(bool $allowPaused = false, bool $allowDuringResume = false): bool
+    {
+        $semaphore = $this->LockRuntimeAdmission();
+        try {
+            $admission = $this->ReadRuntimeAdmission();
+            $paused = $this->IsMaintenancePaused();
+            if (($paused && !$allowPaused) || ($admission['Switching'] && ($paused || !$allowDuringResume))) {
+                return false;
+            }
+            $admission['Active']++;
+            $this->WriteRuntimeAdmission($admission);
+
+            return true;
+        } finally {
+            IPS_SemaphoreLeave($semaphore);
+        }
+    }
+
+    private function EndRuntimeOperation(): void
+    {
+        $semaphore = $this->LockRuntimeAdmission();
+        try {
+            $admission = $this->ReadRuntimeAdmission();
+            $admission['Active']--;
+            $this->WriteRuntimeAdmission($admission);
+        } finally {
+            IPS_SemaphoreLeave($semaphore);
+        }
+    }
+
+    private function AssertAlarmRuntimeIsIdle(): void
+    {
+        $names = array_column($this->ReadConfiguredPartitions(), 'Name', 'ID');
+        $alarms = $this->ReadPartitionAlarmStates();
+        foreach ($this->ReadPartitionRuntime() as $id => $runtime) {
+            if ($runtime['State'] !== self::STATE_DISARMED || $runtime['Mode'] !== self::MODE_NONE) {
+                $state = $runtime['State'] === self::STATE_DISARMED
+                    ? 'Armed'
+                    : match ($runtime['State']) {
+                        self::STATE_EXIT_DELAY  => 'Exit delay',
+                        self::STATE_ENTRY_DELAY => 'Entry delay',
+                        self::STATE_ALARM       => 'Alarm',
+                        default                 => 'Armed'
+                    };
+                throw new RuntimeException(sprintf(
+                    $this->Translate('Maintenance requires all areas to be disarmed. Area "%s" is currently in state "%s". Disarm it first.'),
+                    $names[$id],
+                    $this->Translate($state)
+                ));
+            }
+            if ($alarms[$id]['OutputActive']) {
+                throw new RuntimeException(sprintf(
+                    $this->Translate('The alarm output in area "%s" is still active. Reset it before pausing OpenHomeAlarm.'),
+                    $names[$id]
+                ));
+            }
+        }
+        if ($this->GetValue(self::IDENT_SIGNAL_GENERATOR_ACTIVE) === true
+            || $this->GetValue(self::IDENT_ALARM_OUTPUT_ACTIVE) === true
+            || $this->ReadAttributeInteger(self::ATTRIBUTE_ALARM_OUTPUT_ACTIVE) !== 0) {
+            throw new RuntimeException($this->Translate('An alarm output or signal generator is still active. Reset it before pausing OpenHomeAlarm.'));
+        }
+    }
+
+    private function SetMaintenancePaused(bool $paused): void
+    {
+        if (IPS_GetKernelRunlevel() !== KR_READY) {
+            throw new RuntimeException($this->Translate('Wait until Symcon has finished starting before changing maintenance mode.'));
+        }
+        $semaphore = $this->LockRuntimeAdmission();
+        try {
+            $admission = $this->ReadRuntimeAdmission();
+            if ($admission['Switching'] || $admission['Active'] > 0) {
+                throw new RuntimeException($this->Translate('OpenHomeAlarm is processing another operation. Please try again.'));
+            }
+            if ($paused === $this->IsMaintenancePaused()) {
+                return;
+            }
+            $this->AssertAlarmRuntimeIsIdle();
+            $admission['Switching'] = true;
+            $this->WriteRuntimeAdmission($admission);
+            try {
+                if ($paused) {
+                    $this->PersistMaintenancePause(true);
+                }
+            } catch (Throwable $exception) {
+                $admission['Switching'] = false;
+                $this->WriteRuntimeAdmission($admission);
+
+                throw $exception;
+            }
+        } finally {
+            IPS_SemaphoreLeave($semaphore);
+        }
+
+        try {
+            if ($paused) {
+                $this->StopRuntimeForMaintenance();
+                $this->SetStatus(self::STATUS_MAINTENANCE_PAUSED);
+                $this->AppendEvent(self::EVENT_MAINTENANCE_PAUSED);
+            } else {
+                $this->ReadConfiguredExternalAlarmSources();
+                try {
+                    if (!$this->InitializeRuntimeSafely(true)) {
+                        throw new RuntimeException($this->Translate('OpenHomeAlarm could not resume. Check the instance status and correct the reported problem before trying again.'));
+                    }
+                } catch (Throwable $exception) {
+                    if (!$this->IsMaintenancePaused()) {
+                        $this->SetStatus(self::STATUS_INVALID_RUNTIME);
+                    }
+                    $this->RecoverFromFailedMaintenanceResume();
+                    throw $exception;
+                }
+                $this->AppendEvent(self::EVENT_MAINTENANCE_RESUMED);
+            }
+        } finally {
+            $semaphore = $this->LockRuntimeAdmission();
+            try {
+                $admission = $this->ReadRuntimeAdmission();
+                $admission['Switching'] = false;
+                $this->WriteRuntimeAdmission($admission);
+            } finally {
+                IPS_SemaphoreLeave($semaphore);
+            }
+            $isPaused = $this->IsMaintenancePaused();
+            $this->UpdateFormField('PauseAlarmMonitoring', 'visible', !$isPaused);
+            $this->UpdateFormField('ResumeAlarmMonitoring', 'visible', $isPaused);
+            $this->UpdateFormField('MaintenanceNotice', 'visible', $isPaused);
+            $this->PublishVisualizationState();
+        }
+    }
+
+    private function PersistMaintenancePause(bool $paused): void
+    {
+        if ($this->WriteAttributeInteger(self::ATTRIBUTE_MAINTENANCE_PAUSED, $paused ? 1 : 0) === false) {
+            throw new RuntimeException($this->Translate('Symcon could not save the maintenance state. Try again after checking the instance debug log.'));
+        }
+    }
+
+    private function RecoverFromFailedMaintenanceResume(): void
+    {
+        $semaphore = $this->LockRuntimeAdmission();
+        try {
+            if (!$this->IsMaintenancePaused()) {
+                if ($this->ReadRuntimeAdmission()['Active'] > 0) {
+                    // An input may already be triggering an alarm.
+                    return;
+                }
+                try {
+                    $this->AssertAlarmRuntimeIsIdle();
+                } catch (Throwable) {
+                    return;
+                }
+                $this->PersistMaintenancePause(true);
+            }
+        } finally {
+            IPS_SemaphoreLeave($semaphore);
+        }
+        $this->StopRuntimeForMaintenance();
+    }
+
+    private function StopRuntimeForMaintenance(): void
+    {
+        foreach ([
+            self::TIMER_EXIT_DELAY, self::TIMER_ENTRY_DELAY, self::TIMER_DELAY_STATUS,
+            self::TIMER_ALARM_DURATION, self::TIMER_SENSOR_INTEGRITY, self::TIMER_AUTOMATIC_ARMING,
+            self::TIMER_ALARM_ESCALATION, self::TIMER_PARTITION_RUNTIME, self::TIMER_PASSAGE_RUNTIME
+        ] as $timer) {
+            $this->SetTimerInterval($timer, 0);
+        }
+        $this->SynchronizeSensorMessages([]);
+        $this->SetReadyToArm(false);
+        $this->SetReadyHome(false);
+        $this->SetReadyAway(false);
+        $this->SetReadyNight(false);
+    }
+
+    /** @param array<string,mixed> $form */
+    private function InsertMaintenanceForm(array &$form, int $position): void
+    {
+        $paused = $this->IsMaintenancePaused();
+        $warning = $this->Translate('Monitoring is paused for all areas. This includes 24/7 sensors and fault inputs.');
+
+        array_splice($form['elements'], $position, 0, [[
+            'type'     => 'ExpansionPanel',
+            'caption'  => $this->Translate('Maintenance mode'),
+            'expanded' => $paused,
+            'items'    => [[
+                'type'    => 'Label',
+                'caption' => $this->Translate('Pause this instance for maintenance. Disarm all areas and reset active alarm outputs first.')
+            ], [
+                'type'    => 'Button',
+                'name'    => 'PauseAlarmMonitoring',
+                'visible' => !$paused,
+                'caption' => $this->Translate('Pause alarm monitoring'),
+                'confirm' => $this->Translate('Pause monitoring for the entire instance, including 24/7 sensors and fault inputs?'),
+                'onClick' => 'IPS_RequestAction($id, "SetMaintenancePaused", true);'
+            ], [
+                'type'    => 'Button',
+                'name'    => 'ResumeAlarmMonitoring',
+                'visible' => $paused,
+                'caption' => $this->Translate('Resume alarm monitoring'),
+                'confirm' => $this->Translate('Resume monitoring and check all current input values? An active 24/7 sensor or a newly active alarm-enabled fault can trigger an alarm immediately.'),
+                'onClick' => 'IPS_RequestAction($id, "SetMaintenancePaused", false);'
+            ]]
+        ]]);
+        array_splice($form['elements'], $position, 0, [[
+            'type'    => 'Label',
+            'name'    => 'MaintenanceNotice',
+            'visible' => $paused,
+            'caption' => $warning
+        ]]);
+        $form['status'][] = ['code' => self::STATUS_MAINTENANCE_PAUSED, 'icon' => 'inactive', 'caption' => $warning];
+    }
+
     private function NormalizeAutomationSource(string $source, bool $required = false): ?string
     {
         if (preg_match('/[\x00-\x1F\x7F]/', $source) === 1) {
@@ -6450,6 +7002,25 @@ class OpenHomeAlarm extends IPSModuleStrict
      */
     private function ProcessExternalAlarmEvent(array $event): array
     {
+        $runtimeOperation = $this->BeginRuntimeOperation();
+        if (!$runtimeOperation) {
+            return [
+                'ApiVersion'  => AlarmExternalEvent::API_VERSION,
+                'Status'      => 'maintenance_paused',
+                'SourceID'    => $event['SourceID'],
+                'PartitionID' => '',
+                'State'       => 'unchanged'
+            ];
+        }
+        try {
+            return $this->ProcessAdmittedExternalAlarmEvent($event);
+        } finally {
+            $this->EndRuntimeOperation();
+        }
+    }
+
+    private function ProcessAdmittedExternalAlarmEvent(array $event): array
+    {
         $source = AlarmExternalEvent::source(
             $this->ReadConfiguredExternalAlarmSources(),
             $event['SourceID']
@@ -6459,6 +7030,10 @@ class OpenHomeAlarm extends IPSModuleStrict
                 'External alarm source "%s" is not configured.',
                 $event['SourceID']
             ));
+        }
+
+        if ($event['OccurredAt'] <= $this->ReadAttributeInteger(self::ATTRIBUTE_MAINTENANCE_RESUMED_AT)) {
+            return $this->ExternalAlarmEventResult('event_before_resume', $source, 'unchanged');
         }
 
         $receiptKey = AlarmExternalEvent::receiptKey($event['SourceID'], $event['EventID']);
@@ -7742,7 +8317,7 @@ class OpenHomeAlarm extends IPSModuleStrict
         $this->UpdateIPSViewHTML();
     }
 
-    private function InitializeRuntimeSafely(): bool
+    private function InitializeRuntimeSafely(bool $resume = false): bool
     {
         $debugResult = null;
         $debugFailed = false;
@@ -7786,6 +8361,20 @@ class OpenHomeAlarm extends IPSModuleStrict
             }
 
             try {
+                if ($this->IsMaintenancePaused()) {
+                    if (!$resume) {
+                        $this->StopRuntimeForMaintenance();
+                        $this->SetStatus(self::STATUS_MAINTENANCE_PAUSED);
+                        $this->PublishVisualizationState();
+                        $this->UpdateIPSViewHTML();
+
+                        return $debugResult = true;
+                    }
+                    if ($this->WriteAttributeInteger(self::ATTRIBUTE_MAINTENANCE_RESUMED_AT, time()) === false) {
+                        throw new RuntimeException($this->Translate('Symcon could not save the maintenance state. Try again after checking the instance debug log.'));
+                    }
+                    $this->PersistMaintenancePause(false);
+                }
                 $this->InitializeRuntime();
             } catch (UnexpectedValueException $exception) {
                 $this->AlarmDebug(__FUNCTION__, __LINE__, 'FEHLER', 'Der Alarmbetrieb konnte nicht initialisiert werden.', ['Ursache' => $this->ExplainAlarmDebugError($exception->getMessage()), 'Fehlertyp' => $exception::class, 'Fehlerzeile' => $exception->getLine()]);
@@ -7814,6 +8403,10 @@ class OpenHomeAlarm extends IPSModuleStrict
 
     private function ExecuteAutomaticArmingAt(int $timestamp): void
     {
+        $resumedAt = $this->ReadAttributeInteger(self::ATTRIBUTE_MAINTENANCE_RESUMED_AT);
+        if ($this->IsMaintenancePaused() || ($resumedAt > 0 && intdiv($timestamp, 60) <= intdiv($resumedAt, 60))) {
+            return;
+        }
         $schedules = $this->ReadConfiguredAutomaticArmingSchedules();
         $localMinute = date('Y-m-d H:i', $timestamp);
         $dueSchedules = AlarmArmingSchedule::due(
@@ -8677,6 +9270,11 @@ HTML;
         $debugFailed = false;
         $this->BeginAlarmDebug(__FUNCTION__, __LINE__, ['Aktion' => $Ident]);
         try {
+            $readOnly = in_array($Ident, ['RefreshVisualization', 'ExportEventHistory', 'ExportDiagnostics'], true);
+            if (!$readOnly && !($runtimeOperation = $this->BeginRuntimeOperation())) {
+                return $debugResult = null;
+            }
+
             $command = AlarmVisualizationAdapter::command($Ident, $Value);
             $Value = $command['Value'];
 
@@ -8870,6 +9468,9 @@ HTML;
             ]);
             throw $debugException;
         } finally {
+            if ($runtimeOperation ?? false) {
+                $this->EndRuntimeOperation();
+            }
             $this->EndAlarmDebug(__FUNCTION__, __LINE__, $debugResult, $debugFailed, false);
         }
     }
@@ -9090,6 +9691,16 @@ HTML;
             'away'   => false,
             'night'  => false
         ];
+    }
+
+    /** @param array<string,bool> $capabilities
+     * @return array<string,bool>
+     */
+    private function DisableControlCapabilities(array $capabilities): array
+    {
+        return array_replace(array_fill_keys(array_keys($capabilities), false), [
+            'CodeRequired' => $capabilities['CodeRequired']
+        ]);
     }
 
     /** @return array<string,array{Label:string,Visible:bool}> */
@@ -12605,6 +13216,8 @@ HTML;
             self::EVENT_AUTOMATIC_ARMING_REJECTED   => 'Automatische Scharfschaltung abgelehnt.',
             self::EVENT_ALARM_ACTION_EXECUTED       => 'Symcon hat die Alarmaktion angenommen.',
             self::EVENT_ALARM_NOTIFICATION_SENT     => 'Die Benachrichtigungsschnittstelle hat den Versand angenommen.',
+            self::EVENT_MAINTENANCE_PAUSED          => 'Alarmüberwachung für die gesamte Instanz pausiert.',
+            self::EVENT_MAINTENANCE_RESUMED         => 'Alarmüberwachung für die gesamte Instanz fortgesetzt.',
             default                                 => 'Alarmereignis gespeichert.'
         };
         $this->AlarmDebug(__FUNCTION__, __LINE__, 'AKTION', $debugMessage, [
