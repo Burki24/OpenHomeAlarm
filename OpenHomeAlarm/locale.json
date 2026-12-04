@@ -1,6 +1,9 @@
 {
     "translations": {
         "de": {
+            "Passage release": "Durchgangsfreigabe",
+            "Script at the end of the passage deadline": "Skript am Ende der Durchgangsfrist",
+            "The optional script runs once at the original deadline of an approved passage if the door contact reports closed. Closing the door restores monitoring immediately. The script receives the contact's variable ID as OHA_PASSAGE_SENSOR_ID.": "Das optionale Skript startet einmalig zur ursprünglichen Frist eines freigegebenen Durchgangs, wenn der Türkontakt „geschlossen“ meldet. Beim Schließen wird die Überwachung sofort wieder aktiv. Das Skript erhält die Variablen-ID des Kontakts als OHA_PASSAGE_SENSOR_ID.",
             "Maintenance mode": "Wartungsmodus",
             "Paused": "Pausiert",
             "Only a Symcon administrator can change maintenance mode from the instance form.": "Nur Symcon-Administratoren können den Wartungsmodus im Instanzformular umschalten.",

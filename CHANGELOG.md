@@ -54,6 +54,11 @@
 
 ## Neu
 
+- Für Durchgangsfreigaben kann ein Symcon-Skript ausgewählt werden, das
+  einmalig zum ursprünglichen Fristende startet, wenn der Türkontakt
+  geschlossen ist. Es erhält die Variablen-ID und den Namen des Kontakts.
+  Beim Schließen der Tür wird die Überwachung sofort wieder aktiv.
+
 - Unter **Wartungsmodus** können Symcon-Administratoren eine vollständig
   unscharfe OpenHomeAlarm-Instanz für Wartungsarbeiten pausieren. Die Pause
   bleibt bei Neustarts erhalten, gilt auch für 24/7-Sensoren und wird in

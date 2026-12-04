@@ -1087,6 +1087,34 @@ sind `waiting` für eine wartende und `triggered` für eine bereits begonnene
 Freigabe. Die interne Variablen-ID wird in diesem Bedienzustand nicht
 veröffentlicht.
 
+### Skript am Ende der Durchgangsfrist
+
+Im Instanzformular unter **Durchgangsfreigabe → Skript am Ende der
+Durchgangsfrist** kann ein Symcon-Skript ausgewählt werden. Lassen Sie das Feld
+leer, wenn keine Aktion gewünscht ist. Die Freigabe muss zu einem
+**Öffnungskontakt** gehören, der den Zustand der Tür meldet. Konfigurieren Sie
+die Auswertung so, dass der Kontakt nur bei geschlossener Tür im Normalzustand
+ist. Bei einer Nicht-Boolean-Variable muss für das Skript die Regel
+**Bei Abweichung vom Normalwert** mit „geschlossen“ als Normalwert gewählt sein.
+
+Beim Schließen wird die Tür sofort wieder überwacht. Das Skript startet
+frühestens zum ursprünglichen Fristende, sofern der Kontakt dann eindeutig
+geschlossen ist und alle beteiligten Bereiche weiterhin scharf sind. Es kann
+auch starten, wenn die freigegebene Tür bis dahin geschlossen blieb. Ein
+gemeinsamer Durchgang für mehrere Bereiche startet das Skript einmal je
+Türkontakt. Eine neue genehmigte Freigabe für dieselbe Tür kann den bisherigen
+Skripttermin ersetzen.
+
+Das Skript erhält `$_IPS['OHA_PASSAGE_SENSOR_ID']` mit der Symcon-Variablen-ID
+des Türkontakts und `$_IPS['OHA_PASSAGE_SENSOR_NAME']` mit seinem Anzeigenamen.
+Für die Zuordnung zum Schloss verwenden Sie die ID. Ein Verriegelungsskript
+prüft den Türkontakt unmittelbar vor dem Schlossbefehl erneut.
+
+Bei offenem oder unlesbarem Kontakt, Unscharfschalten oder Alarm im
+beteiligten Bereich entfällt der Skriptstart. Eine beim Wiederanlauf bereits
+verstrichene Skriptfrist wird nicht nachgeholt. Ist die ursprüngliche Frist
+beim Neustart noch gültig, bleibt der Termin erhalten.
+
 ### Direkter PHP-Aufruf ohne Hilfsvariable
 
 Eine bereits vertrauenswürdige Automation kann die Funktion auch direkt

@@ -209,6 +209,7 @@ class OpenHomeAlarm extends IPSModuleStrict
     private const PROPERTY_FAULT_ACTION = 'FaultAction';
     private const PROPERTY_FAULT_CLEARED_ACTION = 'FaultClearedAction';
     private const PROPERTY_FULLY_DISARMED_ACTION = 'FullyDisarmedAction';
+    private const PROPERTY_PASSAGE_END_SCRIPT = 'PassageEndScript';
     private const PROPERTY_DISARM_CODE = 'DisarmCode';
     private const PROPERTY_DISARM_USERS = 'DisarmUsers';
     private const PROPERTY_DISARM_MAX_ATTEMPTS = 'DisarmMaxAttempts';
@@ -312,6 +313,7 @@ class OpenHomeAlarm extends IPSModuleStrict
     private const ATTRIBUTE_PARTITION_STATUS_VARIABLES = 'PartitionStatusVariables';
     private const ATTRIBUTE_PARTITION_ALARMS = 'PartitionAlarms';
     private const ATTRIBUTE_PASSAGE_RUNTIME = 'PassageRuntime';
+    private const ATTRIBUTE_PENDING_PASSAGE_END_SCRIPTS = 'PendingPassageEndScripts';
     private const ATTRIBUTE_APPLIED_SECURITY_CONFIGURATION = 'AppliedSecurityConfiguration';
     private const ATTRIBUTE_EXTERNAL_EVENT_TOKEN = 'ExternalAlarmEventToken';
     private const ATTRIBUTE_EXTERNAL_EVENT_RECEIPTS = 'ExternalAlarmEventReceipts';
@@ -405,6 +407,7 @@ class OpenHomeAlarm extends IPSModuleStrict
             $this->RegisterPropertyString(self::PROPERTY_FAULT_ACTION, 'false');
             $this->RegisterPropertyString(self::PROPERTY_FAULT_CLEARED_ACTION, 'false');
             $this->RegisterPropertyString(self::PROPERTY_FULLY_DISARMED_ACTION, 'false');
+            $this->RegisterPropertyInteger(self::PROPERTY_PASSAGE_END_SCRIPT, 0);
             $this->RegisterPropertyString(self::PROPERTY_DISARM_CODE, '');
             $this->RegisterPropertyString(self::PROPERTY_DISARM_USERS, '[]');
             $this->RegisterPropertyInteger(
@@ -458,6 +461,7 @@ class OpenHomeAlarm extends IPSModuleStrict
             $this->RegisterPersistentJsonCache(self::ATTRIBUTE_PARTITION_STATUS_VARIABLES);
             $this->RegisterPersistentJsonCache(self::ATTRIBUTE_PARTITION_ALARMS);
             $this->RegisterPersistentJsonCache(self::ATTRIBUTE_PASSAGE_RUNTIME);
+            $this->RegisterPersistentJsonCache(self::ATTRIBUTE_PENDING_PASSAGE_END_SCRIPTS);
             $this->RegisterAttributeString(self::ATTRIBUTE_APPLIED_SECURITY_CONFIGURATION, '');
             $this->RegisterAttributeString(self::ATTRIBUTE_EXTERNAL_EVENT_TOKEN, '');
             $this->RegisterAttributeInteger(self::ATTRIBUTE_MAINTENANCE_PAUSED, 0);
@@ -2234,6 +2238,8 @@ class OpenHomeAlarm extends IPSModuleStrict
             }
 
             if ($SenderID === 0 && $Message === IPS_KERNELSTARTED) {
+                // A physical action whose deadline passed while Symcon was unavailable is not replayed.
+                $this->TakeDuePassageEndScripts();
                 if (!$this->InitializeRuntimeSafely()) {
                     return;
                 }
@@ -2750,12 +2756,16 @@ class OpenHomeAlarm extends IPSModuleStrict
             $phase = $triggered || $acknowledgesEntryDelay
                 ? self::PASSAGE_PHASE_TRIGGERED
                 : self::PASSAGE_PHASE_WAITING;
+            $deadline = time() + $timeoutSeconds;
             $passages[$partitionID] = [
                 'VariableID' => $variableID,
                 'Phase'      => $phase,
-                'Deadline'   => time() + $timeoutSeconds
+                'Deadline'   => $deadline
             ];
             $this->WritePassageRuntime($passages);
+            if ($sensor['SensorType'] === self::SENSOR_TYPE_OPENING) {
+                $this->QueuePassageEndScript($variableID, $deadline, [$partitionID => $partitionState['Mode']]);
+            }
             $this->SchedulePassageRuntimeTimer($passages);
             $source = $this->ResolveSensorDisplayName($sensor);
             $this->AppendEvent(
@@ -2870,6 +2880,12 @@ class OpenHomeAlarm extends IPSModuleStrict
                 }
             }
             $this->WritePassageRuntime($passages);
+            if (array_filter($prepared, static fn (array $entry): bool => $entry['Sensor']['SensorType'] !== self::SENSOR_TYPE_OPENING) === []) {
+                $this->QueuePassageEndScript($variableID, $deadline, array_map(
+                    static fn (array $entry): int => $entry['Mode'],
+                    $prepared
+                ));
+            }
             $this->SchedulePassageRuntimeTimer($passages);
             if (array_filter($prepared, static fn (array $entry): bool => $entry['AcknowledgesEntryDelay'] && !$entry['Triggered']) !== []) {
                 $this->ProcessPassageSensorUpdate($variableID, $sensors);
@@ -2905,7 +2921,12 @@ class OpenHomeAlarm extends IPSModuleStrict
                 return;
             }
 
-            $this->ProcessExpiredPassageGrants($this->ReadConfiguredSensors());
+            if (IPS_GetKernelRunlevel() !== KR_READY) {
+                return;
+            }
+            $sensors = $this->ReadConfiguredSensors();
+            $this->ProcessExpiredPassageGrants($sensors);
+            $this->RunDuePassageEndScripts($sensors);
             $this->PublishVisualizationState();
         } catch (Throwable $debugException) {
             $debugFailed = true;
@@ -5964,6 +5985,7 @@ class OpenHomeAlarm extends IPSModuleStrict
             $this->SetTimerInterval($timer, 0);
         }
         $this->SynchronizeSensorMessages([]);
+        $this->UpdatePendingPassageEndScripts(static fn (array $pending): array => []);
         $this->SetReadyToArm(false);
         $this->SetReadyHome(false);
         $this->SetReadyAway(false);
@@ -7777,7 +7799,156 @@ class OpenHomeAlarm extends IPSModuleStrict
     /** @param array<string,array{VariableID:int,Phase:string,Deadline:int}> $passages */
     private function SchedulePassageRuntimeTimer(array $passages): void
     {
-        $this->SetTimerInterval(self::TIMER_PASSAGE_RUNTIME, $passages === [] ? 0 : 1000);
+        $interval = 1000;
+        if ($passages === []) {
+            $pending = $this->ReadPendingPassageEndScripts();
+            $interval = $pending === []
+                ? 0
+                : max(1, min(array_column($pending, 'Deadline')) - time()) * 1000;
+        }
+        $this->SetTimerInterval(self::TIMER_PASSAGE_RUNTIME, $interval);
+    }
+
+    /** @return array<int,array{Deadline:int,ScriptID:int,PartitionModes:array<string,int>}> */
+    private function ReadPendingPassageEndScripts(): array
+    {
+        try {
+            $pending = $this->ReadPersistentJsonCache(self::ATTRIBUTE_PENDING_PASSAGE_END_SCRIPTS);
+        } catch (UnexpectedValueException $exception) {
+            $this->AlarmDebug(__FUNCTION__, __LINE__, 'FEHLER', 'Termine für Durchgangsfrist-Skripte konnten nicht gelesen werden.', ['Ursache' => $exception->getMessage()]);
+
+            return [];
+        }
+
+        return array_filter(
+            $pending,
+            static fn (mixed $entry, mixed $variableID): bool => is_int($variableID) && $variableID > 0
+            && is_array($entry)
+            && is_int($entry['Deadline'] ?? null) && $entry['Deadline'] > 0
+            && is_int($entry['ScriptID'] ?? null) && $entry['ScriptID'] > 0
+            && is_array($entry['PartitionModes'] ?? null) && $entry['PartitionModes'] !== []
+            && array_filter($entry['PartitionModes'], 'is_int') === $entry['PartitionModes'],
+            ARRAY_FILTER_USE_BOTH
+        );
+    }
+
+    /**
+     * Updates the durable queue atomically and returns entries removed by this call.
+     * Configured scripts are started only after releasing the semaphore.
+     *
+     * @return array<int,array{Deadline:int,ScriptID:int,PartitionModes:array<string,int>}>
+     */
+    private function UpdatePendingPassageEndScripts(callable $update): array
+    {
+        try {
+            $semaphore = $this->LockRuntimeAdmission();
+            try {
+                $pending = $this->ReadPendingPassageEndScripts();
+                $updated = $update($pending);
+                if ($updated === $pending) {
+                    return [];
+                }
+                $this->WritePersistentJsonCache(self::ATTRIBUTE_PENDING_PASSAGE_END_SCRIPTS, $updated);
+                if ($this->ReadPendingPassageEndScripts() !== $updated) {
+                    throw new RuntimeException('The pending passage scripts could not be saved.');
+                }
+
+                return array_diff_key($pending, $updated);
+            } finally {
+                IPS_SemaphoreLeave($semaphore);
+            }
+        } catch (Throwable $exception) {
+            $this->AlarmDebug(__FUNCTION__, __LINE__, 'FEHLER', 'Durchgangsfrist-Skripte konnten nicht eingeplant oder verarbeitet werden.', ['Ursache' => $exception->getMessage()]);
+
+            return [];
+        }
+    }
+
+    /** @param array<string,int> $partitionModes */
+    private function QueuePassageEndScript(int $variableID, int $deadline, array $partitionModes): void
+    {
+        $scriptID = $this->ReadPropertyInteger(self::PROPERTY_PASSAGE_END_SCRIPT);
+        if ($scriptID <= 0) {
+            return;
+        }
+        $this->UpdatePendingPassageEndScripts(static function (array $pending) use ($variableID, $deadline, $partitionModes, $scriptID): array
+        {
+            $pending[$variableID] = [
+                'Deadline'       => $deadline,
+                'ScriptID'       => $scriptID,
+                'PartitionModes' => $partitionModes
+            ];
+
+            return $pending;
+        });
+    }
+
+    private function TakeDuePassageEndScripts(): array
+    {
+        $now = time();
+
+        return $this->UpdatePendingPassageEndScripts(
+            static fn (array $pending): array => array_filter($pending, static fn (array $entry): bool => $entry['Deadline'] > $now)
+        );
+    }
+
+    /** @param list<array<string,mixed>> $sensors */
+    private function RunDuePassageEndScripts(array $sensors): void
+    {
+        $due = $this->TakeDuePassageEndScripts();
+        if ($due === []) {
+            return;
+        }
+        $this->SchedulePassageRuntimeTimer($this->ReadPassageRuntime());
+        foreach ($due as $variableID => $entry) {
+            try {
+                $contact = $this->ClosedContactForPassageEndScript($variableID, $entry['PartitionModes'], $sensors);
+                if ($contact === null || isset($this->ReadPendingPassageEndScripts()[$variableID])
+                    || in_array($variableID, array_column($this->ReadPassageRuntime(), 'VariableID'), true)) {
+                    $this->AlarmDebug(__FUNCTION__, __LINE__, 'AKTION', 'Durchgangsfrist-Skript entfällt: Türkontakt oder beteiligter Bereich ist nicht bereit.', ['Variable' => $variableID]);
+                    continue;
+                }
+                $scriptID = $entry['ScriptID'];
+                if ($this->ReadPropertyInteger(self::PROPERTY_PASSAGE_END_SCRIPT) !== $scriptID || !IPS_ScriptExists($scriptID)) {
+                    $this->AlarmDebug(__FUNCTION__, __LINE__, 'FEHLER', 'Das hinterlegte Durchgangsfrist-Skript ist nicht mehr verfügbar.', ['Skript' => $scriptID, 'Variable' => $variableID]);
+                    continue;
+                }
+                $accepted = IPS_RunScriptEx($scriptID, [
+                    'OHA_PASSAGE_SENSOR_ID'   => $variableID,
+                    'OHA_PASSAGE_SENSOR_NAME' => $this->ResolveSensorDisplayName($contact)
+                ]);
+                $this->AlarmDebug(__FUNCTION__, __LINE__, $accepted ? 'AKTION' : 'FEHLER', $accepted
+                    ? 'Symcon hat das Durchgangsfrist-Skript angenommen.'
+                    : 'Symcon hat das Durchgangsfrist-Skript abgelehnt.', ['Skript' => $scriptID, 'Variable' => $variableID]);
+            } catch (Throwable $exception) {
+                $this->AlarmDebug(__FUNCTION__, __LINE__, 'FEHLER', 'Das Durchgangsfrist-Skript konnte nicht gestartet werden.', ['Variable' => $variableID, 'Ursache' => $exception->getMessage()]);
+            }
+        }
+    }
+
+    /** @param array<string,int> $partitionModes
+     * @param list<array<string,mixed>> $sensors
+     * @return array<string,mixed>|null
+     */
+    private function ClosedContactForPassageEndScript(int $variableID, array $partitionModes, array $sensors): ?array
+    {
+        $runtime = $this->ReadPartitionRuntime();
+        $variableType = $this->GetSymconVariable($variableID)['VariableType'] ?? null;
+        $contact = null;
+        foreach ($partitionModes as $partitionID => $mode) {
+            if (($runtime[$partitionID]['State'] ?? null) !== self::STATE_ARMED
+                || $runtime[$partitionID]['Mode'] !== $mode) {
+                return null;
+            }
+            $contact = $this->FindPassageSensorInList($sensors, (string) $partitionID, $variableID, $mode);
+            if ($contact === null || $contact['SensorType'] !== self::SENSOR_TYPE_OPENING
+                || ($variableType !== 0 && $contact['TriggerCondition'] !== AlarmTriggerValue::CONDITION_NOT_EQUALS)
+                || $this->GetSensorTriggerState($contact) !== false) {
+                return null;
+            }
+        }
+
+        return $contact;
     }
 
     /**
@@ -7973,8 +8144,17 @@ class OpenHomeAlarm extends IPSModuleStrict
 
     private function ClearPassageGrant(string $partitionID): void
     {
+        $cancelledScripts = $this->UpdatePendingPassageEndScripts(
+            static fn (array $pending): array => array_filter(
+                $pending,
+                static fn (array $entry): bool => !isset($entry['PartitionModes'][$partitionID])
+            )
+        );
         $passages = $this->ReadPassageRuntime();
         if (!array_key_exists($partitionID, $passages)) {
+            if ($cancelledScripts !== []) {
+                $this->SchedulePassageRuntimeTimer($passages);
+            }
             return;
         }
         unset($passages[$partitionID]);
@@ -8971,7 +9151,7 @@ PHP,
 
     private function CurrentSecurityConfiguration(): string
     {
-        return json_encode([
+        $configuration = [
             self::PROPERTY_PARTITIONS                          => $this->ReadPropertyString(self::PROPERTY_PARTITIONS),
             self::PROPERTY_SENSORS                             => $this->ReadPropertyString(self::PROPERTY_SENSORS),
             self::PROPERTY_FAULT_INPUTS                        => $this->ReadPropertyString(self::PROPERTY_FAULT_INPUTS),
@@ -9008,7 +9188,13 @@ PHP,
             self::PROPERTY_AUTOMATIC_ARMING_SCHEDULES          => $this->ReadPropertyString(self::PROPERTY_AUTOMATIC_ARMING_SCHEDULES),
             self::PROPERTY_EXTERNAL_EVENT_API_ENABLED          => $this->ReadBooleanProperty(self::PROPERTY_EXTERNAL_EVENT_API_ENABLED),
             self::PROPERTY_EXTERNAL_EVENT_SOURCES              => $this->ReadPropertyString(self::PROPERTY_EXTERNAL_EVENT_SOURCES)
-        ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        ];
+        $scriptID = $this->ReadPropertyInteger(self::PROPERTY_PASSAGE_END_SCRIPT);
+        if ($scriptID > 0) {
+            $configuration[self::PROPERTY_PASSAGE_END_SCRIPT] = $scriptID;
+        }
+
+        return json_encode($configuration, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     }
 
     private function AppliedSecurityConfiguration(): string

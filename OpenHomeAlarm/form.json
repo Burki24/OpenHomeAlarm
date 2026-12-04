@@ -536,6 +536,22 @@
         },
         {
             "type": "ExpansionPanel",
+            "caption": "Passage release",
+            "expanded": false,
+            "items": [
+                {
+                    "type": "Label",
+                    "caption": "The optional script runs once at the original deadline of an approved passage if the door contact reports closed. Closing the door restores monitoring immediately. The script receives the contact's variable ID as OHA_PASSAGE_SENSOR_ID."
+                },
+                {
+                    "type": "SelectScript",
+                    "name": "PassageEndScript",
+                    "caption": "Script at the end of the passage deadline"
+                }
+            ]
+        },
+        {
+            "type": "ExpansionPanel",
             "caption": "Disarming",
             "expanded": false,
             "items": [

@@ -128,6 +128,10 @@ ihre zugehörigen automatisierten Prüfungen und Praxisfälle der
 - Eine Durchgangsfreigabe gilt nur für einen ausdrücklich freigegebenen Sensor
   im scharfen Bereich. Andere Sensoren und 24/7-Sensoren bleiben aktiv; ein bei
   Fristablauf noch ausgelöster freigegebener Sensor führt unmittelbar zum Alarm.
+- Ein optionales Durchgangsfrist-Skript darf einmalig je Türkontakt zur
+  ursprünglichen Frist starten. Voraussetzung sind ein eindeutig geschlossener
+  Öffnungskontakt und weiterhin scharfe beteiligte Bereiche. Das Schließen
+  beendet die Freigabe und stellt die Überwachung sofort wieder her.
 - Mehrbereichsbefehle werden vollständig vorgeprüft. Ist ein ausgewählter Bereich
   oder Sensor unzulässig, ändert sich keiner der ausgewählten Bereiche.
 - Eine konfigurierte Countdown-Endaktion läuft nach regulärem Ende und
