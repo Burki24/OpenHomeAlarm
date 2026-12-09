@@ -627,6 +627,12 @@ Jeder konfigurierte Eintrag enthält folgende Daten:
 
 Geben Sie beim Bearbeiten eines Eintrags immer den Rohwert ein, zum Beispiel `true` oder `false` für Boolean, `2` für Integer, `2.5` für Float oder `ALARM` für String. Unter dem Eingabefeld erscheint, soweit verfügbar, die passende Beschriftung der Symcon-Darstellung oder des Variablenprofils. Gespeichert wird der eingegebene Rohwert.
 
+**Bekannte Rohwerte** bietet Boolean-Werte, definierte Optionen,
+Profil-Assoziationen und Werte aus kurzen beschrifteten Integer-Intervallen an.
+Eine Auswahl trägt den zugehörigen Rohwert ins Feld ein. Die freie Eingabe
+steht jederzeit zur Verfügung. Beim Wechsel der Variable wird die Liste
+aktualisiert. Der eingetragene Rohwert bleibt dabei erhalten.
+
 Die Vorgabe **Beim ausgewählten Wert auslösen** erhält das bisherige Verhalten: Nur der gewählte Wert gilt als ausgelöst. **Bei Abweichung vom Normalwert auslösen** ist für Variablen mit mehreren unsicheren Zuständen vorgesehen. Wird beispielsweise bei einem Fenstergriff, einem Nuki-Türschloss oder einem SYR-SafeTech-Status der sichere Zustand als Normalwert gewählt, gilt jeder andere gültige Wert als ausgelöst. Das ist bewusst keine mathematische Prüfung wie „größer als 0“, weil Zustandsnummern keine geordneten Messwerte sein müssen. Gibt es bei einem Gerät mehrere gleichermaßen sichere Zustände, muss daraus weiterhin zunächst per Skript oder Logik eine eindeutige Boolean- oder Zustandsvariable gebildet werden.
 
 Aktive Sensoren werden per `VM_UPDATE` überwacht, sobald sie mindestens einem Scharfmodus zugeordnet oder als **24/7 aktiv** markiert sind. OpenHomeAlarm vergleicht den aktuellen Variablenwert typgerecht mit dem gespeicherten Rohwert und wendet anschließend die gewählte Auswertung an. Boolean-, Integer-, Float- und Stringwerte werden entsprechend ihrem tatsächlichen Variablentyp ausgewertet. Nicht lesbare oder ungültig konfigurierte Werte werden niemals durch eine invertierte Normalwertprüfung zu einem bestätigten Alarm, bleiben aber sicherheitsgerichtet nicht scharfschaltbereit und als Störung sichtbar. Nach `ApplyChanges()` oder einem Symcon-Neustart werden die aktuell anliegenden Sensorwerte zusätzlich erneut geprüft. Dadurch wird auch eine Auslösung erkannt, die während eines Neustarts erfolgt ist und deshalb kein neues `VM_UPDATE` mehr erzeugt. Bereits laufende Eingangsverzögerungen werden dabei nicht neu gestartet; ein gleichzeitig aktiver Sofortalarm-Sensor eskaliert weiterhin unmittelbar zum Alarm.
@@ -1470,6 +1476,13 @@ im Instanzformular heruntergeladen werden.
 Die Diagnoseansicht führt alle konfigurierten Sensoren und Störungseingänge mit Alarmbereich, Anzeigename und den Zeitpunkten der letzten Änderung und Aktualisierung auf. Die Variablen-ID dient intern der Zuordnung und steht nur im strukturierten Diagnose-Snapshot für technische Weiterverarbeitung. Mögliche Zustände sind **bereit**, **ausgelöst**, **fehlend**, **unlesbar** und **deaktiviert**. Deaktivierte Einträge werden in Kachel und IPSView bewusst neutral grau dargestellt; ihre Farbe ist eine feste semantische Statusrolle und keine eigene Benutzereinstellung. Die Anzeige im Kopf nennt ausdrücklich **Keine Probleme**, **1 Problem** oder die jeweilige Anzahl **Probleme**. Gezählt werden fehlende oder unlesbare Eingänge sowie ausgelöste Störungseingänge des angezeigten Alarmbereichs. Ein ausgelöster normaler Alarmsensor wird angezeigt, erhöht diese technische Problemanzahl aber nicht. Kachel, IPSView und `OHA_GetDiagnostics()` verwenden denselben versionierten Diagnose-Snapshot.
 
 Die Diagnose kann im Instanzformular unter **Exporte und Konfigurationssicherung** oder mit `OHA_ExportDiagnostics()` als JSON beziehungsweise CSV heruntergeladen werden. JSON enthält den vollständigen Snapshot einschließlich Zusammenfassung und Erstellungszeitpunkt. CSV enthält pro Eingang eine maschinenlesbare Zeile in derselben Reihenfolge wie die Diagnoseansicht. Rohwerte, Unscharfschaltcodes und andere Geheimnisse sind nicht Bestandteil des Diagnoseexports.
+
+In Kachel und IPSView zeigt der Diagnosekopf eigene Zähler für ausgelöste
+und deaktivierte Sensoren in der aktuellen Bereichsansicht. Als deaktiviert
+gelten auch Sensoren, die keinem Scharfmodus zugeordnet und nicht 24/7 aktiv
+sind. Die Problemanzeige zählt fehlende oder nicht auswertbare Eingänge und
+ausgelöste Störungseingänge. Unter **Letzte Ereignisse** im Systemprotokoll
+werden die Zeitstempel sekundengenau angezeigt.
 
 Für eine manuelle Integritätsprüfung kann ein Symcon-Skript folgenden Befehl
 verwenden:

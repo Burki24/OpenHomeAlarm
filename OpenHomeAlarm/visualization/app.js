@@ -237,7 +237,7 @@ function ohaEventPartitionCount(event) {
         : '';
 }
 
-function ohaFormatEventTime(timestamp) {
+function ohaFormatEventTime(timestamp, showSeconds = false) {
     const numericTimestamp = Number(timestamp);
     if (!Number.isFinite(numericTimestamp) || numericTimestamp <= 0) {
         return '';
@@ -247,7 +247,8 @@ function ohaFormatEventTime(timestamp) {
         day: '2-digit',
         month: '2-digit',
         hour: '2-digit',
-        minute: '2-digit'
+        minute: '2-digit',
+        second: showSeconds ? '2-digit' : undefined
     }).format(new Date(numericTimestamp * 1000));
 }
 
@@ -1171,7 +1172,7 @@ function ohaRenderEventHistory(state) {
             ohaEventSource(event),
             ohaEventPartitionCount(event),
             ohaEventClientName(event),
-            ohaFormatEventTime(event.Time)
+            ohaFormatEventTime(event.Time, true)
         ]
             .filter(Boolean)
             .join(' · ');
@@ -1204,6 +1205,13 @@ function ohaRenderDiagnostics(state) {
     problemIndicator.dataset.problems = problemCount > 0 ? 'true' : 'false';
     problemIndicator.setAttribute('aria-label', problemCaption);
     problemIndicator.title = problemCaption;
+
+    const triggeredSensors = items.filter((item) => item.Kind === 'sensor' && item.Status === 'triggered').length;
+    const disabledSensors = items.filter((item) => item.Kind === 'sensor' && item.Status === 'disabled').length;
+    document.getElementById('diagnosticsTriggeredCount').textContent =
+        ohaTranslate('Triggered sensors: %s').replace('%s', String(triggeredSensors));
+    document.getElementById('diagnosticsDisabledCount').textContent =
+        ohaTranslate('Disabled sensors: %s').replace('%s', String(disabledSensors));
 
     for (const item of items) {
         const row = document.createElement('div');

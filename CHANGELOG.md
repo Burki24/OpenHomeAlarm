@@ -59,6 +59,15 @@
 
 ## Neu
 
+- Die Eingangs-Editoren bieten bekannte Rohwerte mit ihrer
+  Symcon-Beschriftung zur Übernahme an. Das Rohwertfeld lässt sich frei
+  bearbeiten. Ein vorhandener Wert wird erst durch eine bewusste Auswahl
+  geändert.
+- Die Systemdiagnose zeigt im Kopf zusätzlich die Zahl der ausgelösten und
+  der deaktivierten Sensoren in der aktuellen Bereichsansicht. Im
+  Systemprotokoll enthalten Zeitstempel jetzt auch Sekunden. Beides gilt für
+  Kachel und IPSView.
+
 - Für Durchgangsfreigaben kann ein Symcon-Skript ausgewählt werden, das
   einmalig zum ursprünglichen Fristende startet, wenn der Türkontakt
   geschlossen ist. Es erhält die Variablen-ID und den Namen des Kontakts.

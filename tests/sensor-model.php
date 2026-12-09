@@ -375,6 +375,37 @@ function GetValueFormattedEx(int $variableID, mixed $value): string
     };
 }
 
+function IPS_GetVariablePresentation(int $variableID): array
+{
+    return match ($variableID) {
+        23456 => ['OPTIONS' => json_encode([
+            ['Value' => 'ALARM', 'Caption' => 'Alarm'],
+            ['Value' => '', 'Caption' => '']
+        ], JSON_THROW_ON_ERROR)],
+        34567 => [
+            'INTERVALS_ACTIVE' => true,
+            'INTERVALS'        => [
+                ['IntervalMinValue' => 0, 'IntervalMaxValue' => 1, 'ConstantActive' => true],
+                ['IntervalMinValue' => 1, 'IntervalMaxValue' => 2, 'ConstantActive' => true],
+                ['IntervalMinValue' => 2, 'IntervalMaxValue' => 3, 'ConstantActive' => true],
+                ['IntervalMinValue' => 3, 'IntervalMaxValue' => 3, 'ConstantActive' => true],
+                ['IntervalMinValue' => 4, 'IntervalMaxValue' => 10000, 'ConstantActive' => true],
+                ['IntervalMinValue' => 10001, 'IntervalMaxValue' => 10002, 'ConstantActive' => false]
+            ]
+        ],
+        56789   => ['PROFILE' => 'Test.Legacy'],
+        default => []
+    };
+}
+
+function IPS_GetVariableProfile(string $profileName): array
+{
+    return $profileName === 'Test.Legacy' ? ['Associations' => [
+        ['Value' => 0.0, 'Name' => 'Inaktiv'],
+        ['Value' => 1.0, 'Name' => 'Aktiv']
+    ]] : [];
+}
+
 function assertSensorModel(bool $condition, string $message): void
 {
     if (!$condition) {
@@ -1199,6 +1230,29 @@ foreach ([
     }
 }
 
+$expectedOptions = [
+    12345 => ['raw:false' => 'false – Aus', 'raw:true' => 'true – An'],
+    23456 => ['raw:ALARM' => 'ALARM – Alarm', 'raw:' => 'Empty string'],
+    34567 => ['raw:0' => '0 – Kein Alarm', 'raw:1' => '1 – Rauch erkannt', 'raw:2' => '2 – Testalarm', 'raw:3' => '3 – Externer Alarm'],
+    45678 => [],
+    56789 => ['raw:0' => '0 – Inaktiv', 'raw:1' => '1 – Aktiv']
+];
+foreach ($expectedOptions as $variableID => $optionCaptions) {
+    $row = new IPSList(['VariableID' => $variableID, 'TriggerValue' => '5']);
+    foreach ([$instance->GetSensorEditForm($row), $instance->GetFaultInputEditForm($row)] as $form) {
+        $fields = array_column($form, null, 'name');
+        $selector = $fields['TriggerValueSuggestion'] ?? [];
+        assertSensorModel(
+            ($selector['type'] ?? null) === 'Select'
+                && ($selector['value'] ?? null) === ''
+                && ($selector['visible'] ?? null) === ($optionCaptions !== [])
+                && array_column(array_slice($selector['options'], 1), 'caption', 'value') === $optionCaptions
+                && ($fields['TriggerValue']['value'] ?? null) === '5',
+            'Suggestions must offer the actual raw states and labels without changing the saved value.'
+        );
+    }
+}
+
 $emptyEditFields = array_column($instance->GetSensorEditForm(new IPSList([
     'VariableID'   => 0,
     'TriggerValue' => '1'
@@ -1212,20 +1266,32 @@ assertSensorModel(
 
 foreach (['UpdateSensorTriggerValueForm', 'UpdateFaultTriggerValueForm'] as $update) {
     foreach ([
-        [34567, '2', true, 'Symcon display value: Testalarm'],
-        [45678, '2', true, ''],
-        [99999, '2', false, '']
-    ] as [$variableID, $rawValue, $hasVariable, $caption]) {
+        [34567, '2', true, 'Symcon display value: Testalarm', true],
+        [45678, '2', true, '', false],
+        [99999, '2', false, '', false]
+    ] as [$variableID, $rawValue, $hasVariable, $caption, $hasSuggestions]) {
         $instance->TestClearFormUpdates();
         $instance->$update($variableID, $rawValue);
+        $updates = $instance->TestFormUpdates();
         assertSensorModel(
-            $instance->TestFormUpdates() === [
+            array_slice($updates, 0, 4) === [
                 ['field' => 'TriggerValue', 'parameter' => 'visible', 'value' => $hasVariable],
                 ['field' => 'TriggerValueHint', 'parameter' => 'visible', 'value' => !$hasVariable],
                 ['field' => 'TriggerValueDisplay', 'parameter' => 'caption', 'value' => $caption],
                 ['field' => 'TriggerValueDisplay', 'parameter' => 'visible', 'value' => $caption !== '']
             ],
             'Changing the variable or raw value must update the preview without overwriting the editor value.'
+        );
+        assertSensorModel(
+            ($updates[4]['field'] ?? null) === 'TriggerValueSuggestion'
+                && ($updates[4]['parameter'] ?? null) === 'options'
+                && array_column(json_decode($updates[4]['value'], true, 512, JSON_THROW_ON_ERROR), 'value')
+                    === ['', ...array_keys($expectedOptions[$variableID] ?? [])]
+                && array_slice($updates, 5) === [
+                    ['field' => 'TriggerValueSuggestion', 'parameter' => 'value', 'value' => ''],
+                    ['field' => 'TriggerValueSuggestion', 'parameter' => 'visible', 'value' => $hasSuggestions]
+                ],
+            'Changing the variable must replace stale suggestions and reset the selector to its placeholder.'
         );
     }
 }

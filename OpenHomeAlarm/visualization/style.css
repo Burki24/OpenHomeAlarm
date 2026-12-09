@@ -1292,6 +1292,16 @@ html:not(.oha-ipsview) .oha-shell {
     gap: 6px;
 }
 
+.oha-diagnostics-head,
+.oha-diagnostics-counts {
+    flex-wrap: wrap;
+}
+
+.oha-diagnostics-counts {
+    flex: 1 1 auto;
+    justify-content: flex-end;
+}
+
 .oha-operation-list,
 .oha-history-list,
 .oha-diagnostics-list {
