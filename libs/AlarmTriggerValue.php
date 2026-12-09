@@ -48,53 +48,34 @@ final class AlarmTriggerValue
         return null;
     }
 
+    /** Interprets a configured raw value using its Symcon variable type. */
+    public static function parse(int $variableType, string $triggerValue): bool|int|float|string|null
+    {
+        return match ($variableType) {
+            0 => match (strtolower(trim($triggerValue))) {
+                'true', '1'  => true,
+                'false', '0' => false,
+                default      => null
+            },
+            1       => preg_match('/^-?\d+$/', trim($triggerValue)) === 1 ? (int) $triggerValue : null,
+            2       => is_numeric(trim($triggerValue)) ? (float) $triggerValue : null,
+            3       => $triggerValue,
+            default => null
+        };
+    }
+
     /**
      * Returns true for a matching value, false for a mismatch, and null when the
      * value cannot be evaluated for the supplied Symcon variable type.
-     *
-     * @param int $variableType Symcon variable type
      */
     public static function matches(int $variableType, string $triggerValue, mixed $currentValue): ?bool
     {
-        switch ($variableType) {
-            case 0:
-                if (!is_bool($currentValue)) {
-                    return null;
-                }
-
-                $normalizedTrigger = strtolower(trim($triggerValue));
-                if (in_array($normalizedTrigger, ['true', '1'], true)) {
-                    return $currentValue === true;
-                }
-                if (in_array($normalizedTrigger, ['false', '0'], true)) {
-                    return $currentValue === false;
-                }
-
-                return null;
-
-            case 1:
-                if (!is_int($currentValue) || preg_match('/^-?\d+$/', trim($triggerValue)) !== 1) {
-                    return null;
-                }
-
-                return $currentValue === (int) $triggerValue;
-
-            case 2:
-                if (!is_float($currentValue) || !is_numeric(trim($triggerValue))) {
-                    return null;
-                }
-
-                return $currentValue === (float) $triggerValue;
-
-            case 3:
-                if (!is_string($currentValue)) {
-                    return null;
-                }
-
-                return $currentValue === $triggerValue;
+        $expectedValue = self::parse($variableType, $triggerValue);
+        if ($expectedValue === null || gettype($expectedValue) !== gettype($currentValue)) {
+            return null;
         }
 
-        return null;
+        return $currentValue === $expectedValue;
     }
 
     /**

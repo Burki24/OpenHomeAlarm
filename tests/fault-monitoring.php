@@ -43,25 +43,13 @@ function IPS_GetVariable(int $variableID): array
     return $testVariables[$variableID];
 }
 
-/** @return array<string,mixed> */
-function IPS_GetVariablePresentation(int $variableID): array
+function GetValueFormattedEx(int $variableID, mixed $value): string
 {
-    if ($variableID === 9002) {
-        return [
-            'OPTIONS' => json_encode([
-                ['Value' => 'OK', 'Caption' => 'Online'],
-                ['Value' => 'FAULT', 'Caption' => 'Offline']
-            ], JSON_THROW_ON_ERROR)
-        ];
-    }
-
-    return [];
-}
-
-/** @return array<string,mixed> */
-function IPS_GetVariableProfile(string $profileName): array
-{
-    return ['Associations' => []];
+    return match ($value) {
+        'OK'    => 'Online',
+        'FAULT' => 'Offline',
+        default => (string) $value
+    };
 }
 
 function GetValue(int $variableID): mixed
@@ -944,21 +932,25 @@ assertFaultMonitoring(
 );
 assertFaultMonitoring(
     isset($faultList['values']) && is_array($faultList['values']) && count($faultList['values']) === 3,
-    'Nested fault lists must receive their non-persistent trigger editor values.'
+    'Nested fault lists must receive their default rule and partition labels.'
 );
 assertFaultMonitoring(
     array_column($faultList['values'], 'PartitionName') === ['Main area', 'Main area', 'Main area'],
     'Fault input list helper values must resolve technical IDs to readable partition names.'
 );
 $editForm = $instance->GetFaultInputEditForm(faultInput(9002, 'Funkverbindung', 2, 'FAULT', true, false));
-$selection = null;
+$rawValueField = null;
+$displayValueField = null;
 $partitionSelection = null;
 $conditionSelection = null;
 $variableSelection = null;
 $partitionName = null;
 foreach ($editForm as $field) {
-    if (($field['name'] ?? null) === 'TriggerValueSelection') {
-        $selection = $field;
+    if (($field['name'] ?? null) === 'TriggerValue') {
+        $rawValueField = $field;
+    }
+    if (($field['name'] ?? null) === 'TriggerValueDisplay') {
+        $displayValueField = $field;
     }
     if (($field['name'] ?? null) === 'PartitionID') {
         $partitionSelection = $field;
@@ -1012,10 +1004,16 @@ assertFaultMonitoring(
         && in_array('schuppen', array_column($orphanedPartitionSelection['options'] ?? [], 'value'), true),
     'Fault input editor must keep an orphaned partition visible until the user selects a valid area.'
 );
-assertFaultMonitoring(($selection['value'] ?? null) === 'FAULT', 'The stored fault value must be restored when editing.');
 assertFaultMonitoring(
-    array_column($selection['options'] ?? [], 'caption') === ['Online', 'Offline'],
-    'String fault variables must use their Symcon presentation captions.'
+    ($rawValueField['value'] ?? null) === 'FAULT'
+        && ($rawValueField['type'] ?? null) === 'ValidationTextBox'
+        && ($rawValueField['onChange'] ?? null) === 'OHA_UpdateFaultTriggerValueForm($id, $VariableID, $TriggerValue);',
+    'The fault editor must restore and edit the stored raw value.'
+);
+assertFaultMonitoring(
+    ($displayValueField['visible'] ?? false) === true
+        && ($displayValueField['caption'] ?? null) === 'Symcon display value: Offline',
+    'The fault editor must display the Symcon caption of the raw value.'
 );
 
 $history = json_decode($instance->GetEventHistory(), true, 512, JSON_THROW_ON_ERROR);

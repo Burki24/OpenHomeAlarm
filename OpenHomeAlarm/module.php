@@ -4299,9 +4299,7 @@ class OpenHomeAlarm extends IPSModuleStrict
                             $variableID,
                             $candidateByID[$variableID]['Name']
                         ),
-                        'VariableID'            => $variableID,
-                        'TriggerValueSelection' => $normalizedSettings['TriggerValue'],
-                        'TriggerValueManual'    => $normalizedSettings['TriggerValue']
+                        'VariableID'     => $variableID
                     ];
                     foreach ($configuredPartitions as $partition) {
                         $row['Partition_' . $partition['ID']] = in_array(
@@ -4499,14 +4497,12 @@ class OpenHomeAlarm extends IPSModuleStrict
                 foreach ($selectedVariableIDs as $variableID) {
                     $faultInputs[] = [
                         ...$normalizedSettings,
-                        'Name'                  => $this->CreateImportedVariableName(
+                        'Name'          => $this->CreateImportedVariableName(
                             $variableID,
                             $candidateByID[$variableID]['Name']
                         ),
-                        'PartitionName'         => $partitionName,
-                        'VariableID'            => $variableID,
-                        'TriggerValueSelection' => $normalizedSettings['TriggerValue'],
-                        'TriggerValueManual'    => $normalizedSettings['TriggerValue']
+                        'PartitionName' => $partitionName,
+                        'VariableID'    => $variableID
                     ];
                 }
 
@@ -4628,15 +4624,9 @@ class OpenHomeAlarm extends IPSModuleStrict
                     'onChange' => $partitionNamesOnChange
                 ];
             }
-            $hasVariable = $this->IsExistingVariable($variableID);
             $alwaysActive = $this->ReadSensorEditBoolean($sensor, 'AlwaysActive', false);
-            $triggerOptions = $hasVariable ? $this->CreateTriggerValueOptions($variableID) : [];
-            $hasTriggerOptions = $triggerOptions !== [];
-            $selectedTriggerValue = $hasTriggerOptions
-                ? $this->ResolveTriggerValueSelection($triggerValue, $triggerOptions)
-                : $triggerValue;
             $usesNormalValue = $triggerCondition === AlarmTriggerValue::CONDITION_NOT_EQUALS;
-            $triggerValueCaption = $usesNormalValue ? 'Normal value' : 'Trigger value';
+            $triggerValueCaption = $usesNormalValue ? 'Raw normal value' : 'Raw trigger value';
 
             return $debugResult = [
                 [
@@ -4696,44 +4686,12 @@ class OpenHomeAlarm extends IPSModuleStrict
                     'value'    => $triggerCondition,
                     'onChange' => 'OHA_UpdateSensorTriggerConditionForm($id, $TriggerCondition);'
                 ],
-                [
-                    'type'    => 'ValidationTextBox',
-                    'name'    => 'TriggerValue',
-                    'visible' => false
-                ],
-                [
-                    'type'     => 'Select',
-                    'name'     => 'TriggerValueSelection',
-                    'caption'  => $this->Translate($triggerValueCaption),
-                    'options'  => $hasTriggerOptions ? $triggerOptions : $this->CreateEmptyTriggerValueOptions(),
-                    'value'    => $selectedTriggerValue,
-                    'visible'  => $hasVariable && $hasTriggerOptions,
-                    'onChange' => 'OHA_SetSensorTriggerValue($id, $TriggerValueSelection);'
-                ],
-                [
-                    'type'     => 'ValidationTextBox',
-                    'name'     => 'TriggerValueManual',
-                    'caption'  => $this->Translate($triggerValueCaption),
-                    'value'    => $triggerValue,
-                    'visible'  => $hasVariable && !$hasTriggerOptions,
-                    'onChange' => 'OHA_SetSensorTriggerValue($id, $TriggerValueManual);'
-                ],
-                [
-                    'type'    => 'Label',
-                    'name'    => 'TriggerValueHint',
-                    'caption' => $this->Translate($usesNormalValue
-                        ? 'Select a variable to choose its normal value.'
-                        : 'Select a variable to choose its trigger value.'),
-                    'visible' => !$hasVariable
-                ],
-                [
-                    'type'    => 'Label',
-                    'name'    => 'TriggerValueManualHint',
-                    'caption' => $this->Translate($usesNormalValue
-                        ? 'This variable has no selectable states. Enter the raw normal value.'
-                        : 'This variable has no selectable states. Enter the raw trigger value.'),
-                    'visible' => $hasVariable && !$hasTriggerOptions
-                ],
+                ...$this->CreateTriggerValueFormFields(
+                    $variableID,
+                    $triggerValue,
+                    $triggerValueCaption,
+                    'OHA_UpdateSensorTriggerValueForm($id, $VariableID, $TriggerValue);'
+                ),
                 [
                     'type'    => 'CheckBox',
                     'name'    => 'ArmHome',
@@ -5052,40 +5010,14 @@ class OpenHomeAlarm extends IPSModuleStrict
         }
     }
 
-    /**
-     * Rebuilds the trigger-value choices when another Symcon variable is chosen.
-     *
-     * A native Select is used for variables which expose discrete presentation values.
-     * This keeps Boolean, String and numeric enumerations visually consistent.
-     */
+    /** Refreshes the Symcon display value after a sensor variable or raw value changes. */
     public function UpdateSensorTriggerValueForm(int $variableID, string $triggerValue): void
     {
         $debugResult = null;
         $debugFailed = false;
         $this->BeginAlarmDebug(__FUNCTION__, __LINE__, ['Variable' => $variableID]);
         try {
-            $hasVariable = $this->IsExistingVariable($variableID);
-            $triggerOptions = $hasVariable ? $this->CreateTriggerValueOptions($variableID) : [];
-            $hasTriggerOptions = $triggerOptions !== [];
-
-            if ($hasTriggerOptions) {
-                $selectedTriggerValue = $this->ResolveTriggerValueSelection($triggerValue, $triggerOptions);
-
-                $this->UpdateFormField(
-                    'TriggerValueSelection',
-                    'options',
-                    json_encode($triggerOptions, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
-                );
-                $this->UpdateFormField('TriggerValueSelection', 'value', $selectedTriggerValue);
-                $this->UpdateFormField('TriggerValue', 'value', $selectedTriggerValue);
-            } elseif ($hasVariable) {
-                $this->UpdateFormField('TriggerValueManual', 'value', $triggerValue);
-            }
-
-            $this->UpdateFormField('TriggerValueSelection', 'visible', $hasVariable && $hasTriggerOptions);
-            $this->UpdateFormField('TriggerValueManual', 'visible', $hasVariable && !$hasTriggerOptions);
-            $this->UpdateFormField('TriggerValueHint', 'visible', !$hasVariable);
-            $this->UpdateFormField('TriggerValueManualHint', 'visible', $hasVariable && !$hasTriggerOptions);
+            $this->UpdateTriggerValueForm($variableID, $triggerValue);
         } catch (Throwable $debugException) {
             $debugFailed = true;
             $this->AlarmDebug(__FUNCTION__, __LINE__, 'FEHLER', 'Funktion durch Ausnahme abgebrochen.', [
@@ -5107,22 +5039,10 @@ class OpenHomeAlarm extends IPSModuleStrict
         $this->BeginAlarmDebug(__FUNCTION__, __LINE__);
         try {
             $usesNormalValue = $triggerCondition === AlarmTriggerValue::CONDITION_NOT_EQUALS;
-            $valueCaption = $this->Translate($usesNormalValue ? 'Normal value' : 'Trigger value');
-            $this->UpdateFormField('TriggerValueSelection', 'caption', $valueCaption);
-            $this->UpdateFormField('TriggerValueManual', 'caption', $valueCaption);
             $this->UpdateFormField(
-                'TriggerValueHint',
+                'TriggerValue',
                 'caption',
-                $this->Translate($usesNormalValue
-                    ? 'Select a variable to choose its normal value.'
-                    : 'Select a variable to choose its trigger value.')
-            );
-            $this->UpdateFormField(
-                'TriggerValueManualHint',
-                'caption',
-                $this->Translate($usesNormalValue
-                    ? 'This variable has no selectable states. Enter the raw normal value.'
-                    : 'This variable has no selectable states. Enter the raw trigger value.')
+                $this->Translate($usesNormalValue ? 'Raw normal value' : 'Raw trigger value')
             );
         } catch (Throwable $debugException) {
             $debugFailed = true;
@@ -5300,13 +5220,6 @@ class OpenHomeAlarm extends IPSModuleStrict
                     'value'   => $partitionID
                 ]);
             }
-            $hasVariable = $this->IsExistingVariable($variableID);
-            $triggerOptions = $hasVariable ? $this->CreateTriggerValueOptions($variableID) : [];
-            $hasTriggerOptions = $triggerOptions !== [];
-            $selectedTriggerValue = $hasTriggerOptions
-                ? $this->ResolveTriggerValueSelection($triggerValue, $triggerOptions)
-                : $triggerValue;
-
             return $debugResult = [
                 [
                     'type'    => 'CheckBox',
@@ -5361,40 +5274,12 @@ class OpenHomeAlarm extends IPSModuleStrict
                         ]
                     ]
                 ],
-                [
-                    'type'    => 'ValidationTextBox',
-                    'name'    => 'TriggerValue',
-                    'visible' => false
-                ],
-                [
-                    'type'     => 'Select',
-                    'name'     => 'TriggerValueSelection',
-                    'caption'  => $this->Translate('Comparison value'),
-                    'options'  => $hasTriggerOptions ? $triggerOptions : $this->CreateEmptyTriggerValueOptions(),
-                    'value'    => $selectedTriggerValue,
-                    'visible'  => $hasVariable && $hasTriggerOptions,
-                    'onChange' => 'OHA_SetFaultTriggerValue($id, $TriggerValueSelection);'
-                ],
-                [
-                    'type'     => 'ValidationTextBox',
-                    'name'     => 'TriggerValueManual',
-                    'caption'  => $this->Translate('Comparison value'),
-                    'value'    => $triggerValue,
-                    'visible'  => $hasVariable && !$hasTriggerOptions,
-                    'onChange' => 'OHA_SetFaultTriggerValue($id, $TriggerValueManual);'
-                ],
-                [
-                    'type'    => 'Label',
-                    'name'    => 'TriggerValueHint',
-                    'caption' => $this->Translate('Select a variable to choose its fault value.'),
-                    'visible' => !$hasVariable
-                ],
-                [
-                    'type'    => 'Label',
-                    'name'    => 'TriggerValueManualHint',
-                    'caption' => $this->Translate('This variable has no selectable states. Enter the raw fault value.'),
-                    'visible' => $hasVariable && !$hasTriggerOptions
-                ],
+                ...$this->CreateTriggerValueFormFields(
+                    $variableID,
+                    $triggerValue,
+                    'Raw comparison value',
+                    'OHA_UpdateFaultTriggerValueForm($id, $VariableID, $TriggerValue);'
+                ),
                 [
                     'type'    => 'CheckBox',
                     'name'    => 'BlockArming',
@@ -5423,37 +5308,14 @@ class OpenHomeAlarm extends IPSModuleStrict
         }
     }
 
-    /**
-     * Rebuilds the fault-value choices when another Symcon variable is chosen.
-     */
+    /** Refreshes the Symcon display value after a fault variable or raw value changes. */
     public function UpdateFaultTriggerValueForm(int $variableID, string $triggerValue): void
     {
         $debugResult = null;
         $debugFailed = false;
         $this->BeginAlarmDebug(__FUNCTION__, __LINE__, ['Variable' => $variableID]);
         try {
-            $hasVariable = $this->IsExistingVariable($variableID);
-            $triggerOptions = $hasVariable ? $this->CreateTriggerValueOptions($variableID) : [];
-            $hasTriggerOptions = $triggerOptions !== [];
-
-            if ($hasTriggerOptions) {
-                $selectedTriggerValue = $this->ResolveTriggerValueSelection($triggerValue, $triggerOptions);
-
-                $this->UpdateFormField(
-                    'TriggerValueSelection',
-                    'options',
-                    json_encode($triggerOptions, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
-                );
-                $this->UpdateFormField('TriggerValueSelection', 'value', $selectedTriggerValue);
-                $this->UpdateFormField('TriggerValue', 'value', $selectedTriggerValue);
-            } elseif ($hasVariable) {
-                $this->UpdateFormField('TriggerValueManual', 'value', $triggerValue);
-            }
-
-            $this->UpdateFormField('TriggerValueSelection', 'visible', $hasVariable && $hasTriggerOptions);
-            $this->UpdateFormField('TriggerValueManual', 'visible', $hasVariable && !$hasTriggerOptions);
-            $this->UpdateFormField('TriggerValueHint', 'visible', !$hasVariable);
-            $this->UpdateFormField('TriggerValueManualHint', 'visible', $hasVariable && !$hasTriggerOptions);
+            $this->UpdateTriggerValueForm($variableID, $triggerValue);
         } catch (Throwable $debugException) {
             $debugFailed = true;
             $this->AlarmDebug(__FUNCTION__, __LINE__, 'FEHLER', 'Funktion durch Ausnahme abgebrochen.', [
@@ -8648,14 +8510,14 @@ class OpenHomeAlarm extends IPSModuleStrict
                     && isset($element['form']) && is_array($element['form'])) {
                     $element['form'] = $this->CreatePartitionEditFormCode($element['form']);
                 } elseif (($element['name'] ?? null) === self::PROPERTY_SENSORS) {
-                    $element['values'] = $this->CreateTriggerListFormValues(self::PROPERTY_SENSORS);
+                    $element['values'] = $this->CreateInputListFormValues(self::PROPERTY_SENSORS);
                     $this->SetConfigurationListAddValue(
                         $element,
                         'PartitionNames',
                         $formDefaultPartition['Name']
                     );
                 } elseif (($element['name'] ?? null) === self::PROPERTY_FAULT_INPUTS) {
-                    $element['values'] = $this->CreateTriggerListFormValues(self::PROPERTY_FAULT_INPUTS);
+                    $element['values'] = $this->CreateInputListFormValues(self::PROPERTY_FAULT_INPUTS);
                     $this->SetConfigurationListAddValue(
                         $element,
                         'PartitionID',
@@ -10777,185 +10639,74 @@ HTML;
         return is_array($row) ? $row : [];
     }
 
-    /**
-     * @return list<array{caption:string,value:string}>
-     */
-    private function CreateTriggerValueOptions(int $variableID): array
-    {
-        if (!$this->IsExistingVariable($variableID)) {
-            return [];
-        }
+    /** @return list<array<string,mixed>> */
+    private function CreateTriggerValueFormFields(
+        int $variableID,
+        string $triggerValue,
+        string $caption,
+        string $onChange
+    ): array {
+        $hasVariable = $this->IsExistingVariable($variableID);
+        $displayValue = $this->FormatTriggerValueCaption($variableID, $triggerValue);
 
-        try {
-            $presentation = IPS_GetVariablePresentation($variableID);
-        } catch (\Throwable) {
-            $presentation = [];
-        }
-
-        $options = $this->CreateTriggerOptionsFromPresentationOptions($presentation['OPTIONS'] ?? null);
-        if ($options !== []) {
-            return $options;
-        }
-
-        $options = $this->CreateTriggerOptionsFromPresentationIntervals($presentation['INTERVALS'] ?? null);
-        if ($options !== []) {
-            return $options;
-        }
-
-        $variable = $this->GetSymconVariable($variableID);
-        if ($variable === null) {
-            return [];
-        }
-
-        $options = $this->CreateTriggerOptionsFromVariableProfile($variable);
-        if ($options !== []) {
-            return $options;
-        }
-
-        if (($variable['VariableType'] ?? null) === 0) {
-            return [
-                ['caption' => $this->Translate('Off'), 'value' => 'false'],
-                ['caption' => $this->Translate('On'), 'value' => 'true']
-            ];
-        }
-
-        return [];
-    }
-
-    /**
-     * @return list<array{caption:string,value:string}>
-     */
-    private function CreateEmptyTriggerValueOptions(): array
-    {
         return [
-            ['caption' => $this->Translate('No selectable values'), 'value' => '']
+            [
+                'type'     => 'ValidationTextBox',
+                'name'     => 'TriggerValue',
+                'caption'  => $this->Translate($caption),
+                'value'    => $triggerValue,
+                'visible'  => $hasVariable,
+                'onChange' => $onChange
+            ],
+            [
+                'type'    => 'Label',
+                'name'    => 'TriggerValueDisplay',
+                'caption' => $displayValue,
+                'visible' => $displayValue !== ''
+            ],
+            [
+                'type'    => 'Label',
+                'name'    => 'TriggerValueHint',
+                'caption' => $this->Translate('Select a variable to enter its raw value.'),
+                'visible' => !$hasVariable
+            ]
         ];
     }
 
-    /**
-     * @param mixed $encodedOptions
-     *
-     * @return list<array{caption:string,value:string}>
-     */
-    private function CreateTriggerOptionsFromPresentationOptions(mixed $encodedOptions): array
+    private function UpdateTriggerValueForm(int $variableID, string $triggerValue): void
     {
-        $presentationOptions = $this->DecodePresentationList($encodedOptions);
-        $options = [];
-
-        foreach ($presentationOptions as $option) {
-            if (!is_array($option) || !array_key_exists('Value', $option)) {
-                continue;
-            }
-
-            $value = AlarmTriggerValue::toStorageString($option['Value']);
-            if ($value === null) {
-                continue;
-            }
-
-            $caption = $option['Caption'] ?? $value;
-            if (!is_string($caption) || $caption === '') {
-                $caption = $value;
-            }
-
-            $options[$value] = [
-                'caption' => $caption,
-                'value'   => $value
-            ];
-        }
-
-        return array_values($options);
+        $hasVariable = $this->IsExistingVariable($variableID);
+        $displayValue = $this->FormatTriggerValueCaption($variableID, $triggerValue);
+        $this->UpdateFormField('TriggerValue', 'visible', $hasVariable);
+        $this->UpdateFormField('TriggerValueHint', 'visible', !$hasVariable);
+        $this->UpdateFormField('TriggerValueDisplay', 'caption', $displayValue);
+        $this->UpdateFormField('TriggerValueDisplay', 'visible', $displayValue !== '');
     }
 
-    /**
-     * @param mixed $encodedIntervals
-     *
-     * @return list<array{caption:string,value:string}>
-     */
-    private function CreateTriggerOptionsFromPresentationIntervals(mixed $encodedIntervals): array
+    private function FormatTriggerValueCaption(int $variableID, string $triggerValue): string
     {
-        $presentationIntervals = $this->DecodePresentationList($encodedIntervals);
-        $options = [];
-
-        foreach ($presentationIntervals as $interval) {
-            if (!is_array($interval)
-                || ($interval['ConstantActive'] ?? false) !== true
-                || !array_key_exists('IntervalMinValue', $interval)
-                || !array_key_exists('IntervalMaxValue', $interval)
-                || ($interval['IntervalMinValue'] !== $interval['IntervalMaxValue'])) {
-                continue;
-            }
-
-            $value = AlarmTriggerValue::toStorageString($interval['IntervalMinValue']);
-            if ($value === null) {
-                continue;
-            }
-
-            $caption = $interval['ConstantValue'] ?? $value;
-            if (!is_string($caption) || $caption === '') {
-                $caption = $value;
-            }
-
-            $options[$value] = [
-                'caption' => $caption,
-                'value'   => $value
-            ];
+        $variableType = $this->GetSymconVariable($variableID)['VariableType'] ?? null;
+        if (!is_int($variableType)) {
+            return '';
         }
 
-        return array_values($options);
-    }
-
-    /**
-     * @param array<string,mixed> $variable
-     *
-     * @return list<array{caption:string,value:string}>
-     */
-    private function CreateTriggerOptionsFromVariableProfile(array $variable): array
-    {
-        $profileName = '';
-        if (isset($variable['VariableCustomProfile']) && is_string($variable['VariableCustomProfile'])) {
-            $profileName = $variable['VariableCustomProfile'];
-        }
-        if ($profileName === '' && isset($variable['VariableProfile']) && is_string($variable['VariableProfile'])) {
-            $profileName = $variable['VariableProfile'];
-        }
-        if ($profileName === '') {
-            return [];
+        $rawValue = AlarmTriggerValue::parse($variableType, $triggerValue);
+        if ($rawValue === null || (is_float($rawValue) && !is_finite($rawValue))) {
+            return '';
         }
 
         try {
-            $profile = IPS_GetVariableProfile($profileName);
-        } catch (\Throwable) {
-            return [];
+            $formatted = @GetValueFormattedEx($variableID, $rawValue);
+        } catch (Throwable) {
+            return '';
         }
 
-        $associations = $profile['Associations'] ?? [];
-        if (!is_array($associations)) {
-            return [];
+        if (!is_string($formatted) || trim($formatted) === '' || $formatted === trim($triggerValue)
+            || $formatted === AlarmTriggerValue::toStorageString($rawValue, $variableType)) {
+            return '';
         }
 
-        $options = [];
-        foreach ($associations as $association) {
-            if (!is_array($association) || !array_key_exists('Value', $association)) {
-                continue;
-            }
-
-            $value = AlarmTriggerValue::toStorageString($association['Value'], $variable['VariableType'] ?? null);
-            if ($value === null) {
-                continue;
-            }
-
-            $caption = $association['Name'] ?? $value;
-            if (!is_string($caption) || $caption === '') {
-                $caption = $value;
-            }
-
-            $options[$value] = [
-                'caption' => $caption,
-                'value'   => $value
-            ];
-        }
-
-        return array_values($options);
+        return sprintf($this->Translate('Symcon display value: %s'), $formatted);
     }
 
     /**
@@ -10977,65 +10728,11 @@ HTML;
     }
 
     /**
-     * @return list<mixed>
-     */
-    private function DecodePresentationList(mixed $value): array
-    {
-        if (is_array($value)) {
-            return array_is_list($value) ? $value : [];
-        }
-        if (!is_string($value) || $value === '') {
-            return [];
-        }
-
-        try {
-            $decoded = json_decode($value, true, 512, JSON_THROW_ON_ERROR);
-        } catch (JsonException) {
-            return [];
-        }
-
-        return is_array($decoded) && array_is_list($decoded) ? $decoded : [];
-    }
-
-    /**
-     * @param list<array{caption:string,value:string}> $options
-     */
-    private function ResolveTriggerValueSelection(string $triggerValue, array $options): string
-    {
-        $values = array_column($options, 'value');
-        if (in_array($triggerValue, $values, true)) {
-            return $triggerValue;
-        }
-
-        try {
-            $legacyValue = json_decode($triggerValue, true, 512, JSON_THROW_ON_ERROR);
-            $normalizedLegacyValue = AlarmTriggerValue::toStorageString($legacyValue);
-            if ($normalizedLegacyValue !== null && in_array($normalizedLegacyValue, $values, true)) {
-                return $normalizedLegacyValue;
-            }
-        } catch (JsonException) {
-        }
-
-        if (in_array('true', $values, true)) {
-            return 'true';
-        }
-        if (in_array('1', $values, true)) {
-            return '1';
-        }
-
-        return $options[0]['value'];
-    }
-
-    /**
-     * Supplies one persisted sensor/fault List with its non-persistent trigger editors.
-     *
-     * Symcon fills fields of an individual List edit form from same-named row values.
-     * The helper columns are intentionally not persisted, so their values are restored
-     * through the List values array whenever the configuration form is opened.
+     * Supplies the default evaluation rule and the names of assigned alarm areas.
      *
      * @return list<array<string,string>>
      */
-    private function CreateTriggerListFormValues(string $propertyName): array
+    private function CreateInputListFormValues(string $propertyName): array
     {
         try {
             $rows = json_decode($this->ReadPropertyString($propertyName), true, 512, JSON_THROW_ON_ERROR);
@@ -11049,29 +10746,8 @@ HTML;
 
         $values = [];
         foreach ($rows as $row) {
-            if (!is_array($row)) {
-                $values[] = [
-                    'TriggerValueSelection' => '',
-                    'TriggerValueManual'    => ''
-                ];
-                continue;
-            }
-
-            $variableID = is_int($row['VariableID'] ?? null) ? $row['VariableID'] : 0;
-            $triggerValue = is_string($row['TriggerValue'] ?? null) ? $row['TriggerValue'] : '1';
-            $selectionValue = $triggerValue;
-
-            if ($this->IsExistingVariable($variableID)) {
-                $triggerOptions = $this->CreateTriggerValueOptions($variableID);
-                if ($triggerOptions !== []) {
-                    $selectionValue = $this->ResolveTriggerValueSelection($triggerValue, $triggerOptions);
-                }
-            }
-
-            $value = [
-                'TriggerValueSelection' => $selectionValue,
-                'TriggerValueManual'    => $triggerValue
-            ];
+            $row = is_array($row) ? $row : [];
+            $value = [];
             $value['TriggerCondition'] = is_string($row['TriggerCondition'] ?? null)
                 ? $row['TriggerCondition']
                 : AlarmTriggerValue::CONDITION_EQUALS;

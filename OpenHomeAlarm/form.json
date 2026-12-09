@@ -1623,22 +1623,6 @@
                             }
                         },
                         {
-                            "caption": "",
-                            "name": "TriggerValueSelection",
-                            "width": "1px",
-                            "visible": false,
-                            "add": "",
-                            "save": false
-                        },
-                        {
-                            "caption": "",
-                            "name": "TriggerValueManual",
-                            "width": "1px",
-                            "visible": false,
-                            "add": "",
-                            "save": false
-                        },
-                        {
                             "caption": "Block arming",
                             "name": "BlockArming",
                             "width": "120px",
@@ -2075,22 +2059,6 @@
                     }
                 },
                 {
-                    "caption": "",
-                    "name": "TriggerValueSelection",
-                    "width": "1px",
-                    "visible": false,
-                    "add": "",
-                    "save": false
-                },
-                {
-                    "caption": "",
-                    "name": "TriggerValueManual",
-                    "width": "1px",
-                    "visible": false,
-                    "add": "",
-                    "save": false
-                },
-                {
                     "caption": "Home",
                     "name": "ArmHome",
                     "width": "60px",
@@ -2169,7 +2137,7 @@
         },
         {
             "type": "Label",
-            "caption": "Choose whether the selected value itself triggers an alarm or whether every deviation from a known normal value should trigger. Variables without discrete states keep a raw-value input."
+            "caption": "Enter the raw trigger or normal value. When available, the editor shows the matching Symcon display value."
         },
         {
             "type": "Label",

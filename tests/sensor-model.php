@@ -270,50 +270,6 @@ $testObjectChildren = [
     8000 => [12345, 34567, 67890]
 ];
 
-/** @var array<int,array<string,mixed>> */
-$testVariablePresentations = [
-    12345 => [
-        'OPTIONS' => json_encode([
-            ['Value' => false, 'Caption' => 'Aus'],
-            ['Value' => true, 'Caption' => 'An']
-        ], JSON_THROW_ON_ERROR)
-    ],
-    23456 => [
-        'OPTIONS' => json_encode([
-            ['Value' => 'ALARM', 'Caption' => 'Alarm'],
-            ['Value' => 'IDLE', 'Caption' => 'Standby']
-        ], JSON_THROW_ON_ERROR)
-    ],
-    34567 => [
-        'INTERVALS' => json_encode([
-            [
-                'IntervalMinValue' => 0,
-                'IntervalMaxValue' => 0,
-                'ConstantActive'   => true,
-                'ConstantValue'    => 'Geschlossen'
-            ],
-            [
-                'IntervalMinValue' => 1,
-                'IntervalMaxValue' => 1,
-                'ConstantActive'   => true,
-                'ConstantValue'    => 'Offen'
-            ]
-        ], JSON_THROW_ON_ERROR)
-    ],
-    45678 => [],
-    56789 => []
-];
-
-/** @var array<string,array<string,mixed>> */
-$testVariableProfiles = [
-    'Test.Legacy' => [
-        'Associations' => [
-            ['Value' => 0.0, 'Name' => 'Inaktiv'],
-            ['Value' => 1.0, 'Name' => 'Aktiv']
-        ]
-    ]
-];
-
 final class IPSList implements ArrayAccess, JsonSerializable
 {
     /**
@@ -381,14 +337,6 @@ function IPS_GetChildrenIDs(int $objectID): array
 }
 
 /** @return array<string,mixed> */
-function IPS_GetVariablePresentation(int $variableID): array
-{
-    global $testVariablePresentations;
-
-    return $testVariablePresentations[$variableID] ?? [];
-}
-
-/** @return array<string,mixed> */
 function IPS_GetVariable(int $variableID): array
 {
     global $testVariables;
@@ -400,16 +348,31 @@ function IPS_GetVariable(int $variableID): array
     return $testVariables[$variableID];
 }
 
-/** @return array<string,mixed> */
-function IPS_GetVariableProfile(string $profileName): array
+function GetValueFormattedEx(int $variableID, mixed $value): string
 {
-    global $testVariableProfiles;
-
-    if (!array_key_exists($profileName, $testVariableProfiles)) {
-        throw new RuntimeException('Unknown test profile.');
-    }
-
-    return $testVariableProfiles[$profileName];
+    return match ($variableID) {
+        12345 => match ($value) {
+            false => 'Aus',
+            true  => 'An'
+        },
+        23456 => match ($value) {
+            'ALARM' => 'Alarm',
+            'IDLE'  => 'Standby',
+            default => $value
+        },
+        // Interval captions from a native value presentation spanning 0–1, 1–2, 2–3 and 3–3.
+        34567 => match ($value) {
+            0       => 'Kein Alarm',
+            1       => 'Rauch erkannt',
+            2       => 'Testalarm',
+            3       => 'Externer Alarm',
+            4       => '4',
+            default => throw new RuntimeException('Unexpected value passed to the Symcon formatter.')
+        },
+        45678   => $value,
+        56789   => $value === 1 ? 'Aktiv' : 'Inaktiv',
+        default => ''
+    };
 }
 
 function assertSensorModel(bool $condition, string $message): void
@@ -721,12 +684,10 @@ assertSensorModel(
 );
 
 assertSensorModel(
-    isset($columns['TriggerValueSelection']) && ($columns['TriggerValueSelection']['save'] ?? true) === false,
-    'TriggerValueSelection must be a non-persistent helper column.'
-);
-assertSensorModel(
-    isset($columns['TriggerValueManual']) && ($columns['TriggerValueManual']['save'] ?? true) === false,
-    'TriggerValueManual must be a non-persistent helper column.'
+    ($columns['TriggerValue']['edit']['type'] ?? null) === 'ValidationTextBox'
+        && !isset($columns['TriggerValueSelection'])
+        && !isset($columns['TriggerValueManual']),
+    'The sensor list must edit the persisted raw value directly.'
 );
 
 $formValueInstance = new OpenHomeAlarm();
@@ -760,25 +721,19 @@ assertSensorModel(is_array($generatedSensorList), 'Generated configuration form 
 assertSensorModel(
     ($generatedSensorList['values'] ?? null) === [
         [
-            'TriggerValueSelection' => 'ALARM',
-            'TriggerValueManual'    => 'ALARM',
-            'TriggerCondition'      => 'equals',
-            'PartitionNames'        => 'Main area'
+            'TriggerCondition' => 'equals',
+            'PartitionNames'   => 'Main area'
         ],
         [
-            'TriggerValueSelection' => 'true',
-            'TriggerValueManual'    => 'true',
-            'TriggerCondition'      => 'equals',
-            'PartitionNames'        => 'Main area'
+            'TriggerCondition' => 'equals',
+            'PartitionNames'   => 'Main area'
         ],
         [
-            'TriggerValueSelection' => 'IDLE',
-            'TriggerValueManual'    => '"IDLE"',
-            'TriggerCondition'      => 'equals',
-            'PartitionNames'        => 'Main area'
+            'TriggerCondition' => 'equals',
+            'PartitionNames'   => 'Main area'
         ]
     ],
-    'Generated List values must restore the persisted trigger value into non-persistent edit helper fields.'
+    'Generated List values must leave the persisted raw value untouched.'
 );
 
 $importInstance = new OpenHomeAlarm();
@@ -876,10 +831,13 @@ assertSensorModel(
         && ($added['AllowPassage'] ?? null) === false
         && ($added['ExitDelay'] ?? null) === false
         && ($added['EntryDelay'] ?? null) === false
-        && ($added['TriggerValue'] ?? null) === 'true'
-        && ($added['TriggerValueSelection'] ?? null) === 'true'
-        && ($added['TriggerValueManual'] ?? null) === 'true',
+        && ($added['TriggerValue'] ?? null) === 'true',
     'Bulk-added sensors must close the popup, remain immediately editable, keep their ID, include the parent in their name, use every selected partition and normalize 24/7 settings.'
+);
+$addedSensorFields = array_column($importInstance->GetSensorEditForm(new IPSList($added)), null, 'name');
+assertSensorModel(
+    ($addedSensorFields['TriggerValue']['value'] ?? null) === 'true',
+    'A newly imported sensor must expose its raw value before the configuration is saved.'
 );
 
 $forgedRows = $candidateRows;
@@ -985,10 +943,13 @@ assertSensorModel(
         && ($addedFaultRows[1]['FaultType'] ?? null) === 2
         && ($addedFaultRows[1]['BlockArming'] ?? null) === true
         && ($addedFaultRows[1]['TriggerAlarm'] ?? null) === false
-        && ($addedFaultRows[1]['TriggerValue'] ?? null) === 'true'
-        && ($addedFaultRows[1]['TriggerValueSelection'] ?? null) === 'true'
-        && ($addedFaultRows[1]['TriggerValueManual'] ?? null) === 'true',
+        && ($addedFaultRows[1]['TriggerValue'] ?? null) === 'true',
     'Bulk-added fault inputs must remain immediately editable, keep their ID, include the parent in their name and apply the shared monitoring settings.'
+);
+$addedFaultFields = array_column($importInstance->GetFaultInputEditForm(new IPSList($addedFaultRows[1])), null, 'name');
+assertSensorModel(
+    ($addedFaultFields['TriggerValue']['value'] ?? null) === 'true',
+    'A newly imported fault input must expose its raw value before the configuration is saved.'
 );
 
 $forgedFaultRows = $faultCandidateRows;
@@ -1179,226 +1140,95 @@ assertSensorModel(
 );
 assertSensorModel(
     ($editFields['TriggerValue']['type'] ?? null) === 'ValidationTextBox'
-        && ($editFields['TriggerValue']['visible'] ?? true) === false,
-    'TriggerValue must remain a hidden canonical string field.'
-);
-assertSensorModel(
-    ($editFields['TriggerValueSelection']['type'] ?? null) === 'Select',
-    'Discrete trigger values must use a consistent Select field.'
-);
-assertSensorModel(
-    ($editFields['TriggerValueSelection']['options'] ?? null) === [
-        ['caption' => 'Aus', 'value' => 'false'],
-        ['caption' => 'An', 'value' => 'true']
-    ],
-    'Boolean presentation options must be exposed as selectable captions.'
-);
-assertSensorModel(
-    ($editFields['TriggerValueSelection']['value'] ?? null) === 'true'
-        && ($editFields['TriggerValueSelection']['visible'] ?? false) === true,
-    'Boolean trigger selection must restore the persisted raw value.'
-);
-assertSensorModel(
-    ($editFields['TriggerValueManual']['visible'] ?? true) === false,
-    'Manual trigger input must be hidden when selectable states exist.'
+        && ($editFields['TriggerValue']['onChange'] ?? null) === 'OHA_UpdateSensorTriggerValueForm($id, $VariableID, $TriggerValue);'
+        && ($editFields['TriggerValue']['visible'] ?? false) === true
+        && ($editFields['TriggerValue']['value'] ?? null) === 'true'
+        && ($editFields['TriggerValueDisplay']['type'] ?? null) === 'Label'
+        && ($editFields['TriggerValueDisplay']['caption'] ?? null) === 'Symcon display value: An'
+        && !isset($editFields['TriggerValueSelection']),
+    'The sensor editor must expose the Boolean raw value and a read-only Symcon label.'
 );
 
-$normalValueEditForm = $instance->GetSensorEditForm(new IPSList([
+$normalValueFields = array_column($instance->GetSensorEditForm(new IPSList([
     'VariableID'       => 12345,
     'TriggerCondition' => 'not_equals',
-    'TriggerValue'     => 'false'
-]));
-$normalValueFields = [];
-foreach ($normalValueEditForm as $field) {
-    if (isset($field['name'])) {
-        $normalValueFields[$field['name']] = $field;
-    }
-}
+    'TriggerValue'     => '0'
+])), null, 'name');
 assertSensorModel(
-    ($normalValueFields['TriggerValueSelection']['caption'] ?? null) === 'Normal value'
-        && ($normalValueFields['TriggerValueManual']['caption'] ?? null) === 'Normal value',
-    'Normal-value evaluation must label the selected comparison state as the normal value.'
+    ($normalValueFields['TriggerValue']['caption'] ?? null) === 'Raw normal value'
+        && ($normalValueFields['TriggerValue']['value'] ?? null) === '0'
+        && ($normalValueFields['TriggerValueDisplay']['caption'] ?? null) === 'Symcon display value: Aus',
+    'Normal-value evaluation must preserve the Boolean zero alias and display the matching label.'
 );
 $instance->TestClearFormUpdates();
 $instance->UpdateSensorTriggerConditionForm('not_equals');
 assertSensorModel(
     $instance->TestFormUpdates() === [
-        ['field' => 'TriggerValueSelection', 'parameter' => 'caption', 'value' => 'Normal value'],
-        ['field' => 'TriggerValueManual', 'parameter' => 'caption', 'value' => 'Normal value'],
-        [
-            'field'     => 'TriggerValueHint',
-            'parameter' => 'caption',
-            'value'     => 'Select a variable to choose its normal value.'
-        ],
-        [
-            'field'     => 'TriggerValueManualHint',
-            'parameter' => 'caption',
-            'value'     => 'This variable has no selectable states. Enter the raw normal value.'
-        ]
+        ['field' => 'TriggerValue', 'parameter' => 'caption', 'value' => 'Raw normal value']
     ],
-    'Changing the evaluation rule must relabel the comparison value without reopening the editor.'
+    'Changing the evaluation rule must relabel the input without changing the raw value.'
 );
 
-$stringEditForm = $instance->GetSensorEditForm(new IPSList([
-    'VariableID'   => 23456,
-    'TriggerValue' => 'ALARM'
-]));
-$stringFields = [];
-foreach ($stringEditForm as $field) {
-    if (isset($field['name'])) {
-        $stringFields[$field['name']] = $field;
+foreach ([
+    [23456, 'ALARM', 'Alarm'],
+    [23456, '"IDLE"', ''],
+    [34567, '0', 'Kein Alarm'],
+    [34567, '1', 'Rauch erkannt'],
+    [34567, '2', 'Testalarm'],
+    [34567, '3', 'Externer Alarm'],
+    [34567, '4', ''],
+    [34567, '5', ''],
+    [34567, 'ungültig', ''],
+    [45678, 'ALARM', ''],
+    [45678, '', ''],
+    [56789, '1', 'Aktiv']
+] as [$variableID, $rawValue, $label]) {
+    $row = new IPSList(['VariableID' => $variableID, 'TriggerValue' => $rawValue]);
+    foreach ([$instance->GetSensorEditForm($row), $instance->GetFaultInputEditForm($row)] as $form) {
+        $fields = array_column($form, null, 'name');
+        assertSensorModel(
+            ($fields['TriggerValue']['visible'] ?? false) === true
+                && ($fields['TriggerValue']['value'] ?? null) === $rawValue,
+            'Both edit forms must preserve and show the exact configured raw value.'
+        );
+        assertSensorModel(
+            ($fields['TriggerValueDisplay']['visible'] ?? null) === ($label !== '')
+                && ($fields['TriggerValueDisplay']['caption'] ?? null) === ($label === '' ? '' : 'Symcon display value: ' . $label),
+            'Both edit forms must show a matching Symcon label only when available.'
+        );
     }
 }
-assertSensorModel(
-    ($stringFields['TriggerValueSelection']['options'] ?? null) === [
-        ['caption' => 'Alarm', 'value' => 'ALARM'],
-        ['caption' => 'Standby', 'value' => 'IDLE']
-    ],
-    'String presentation options must be exposed as a selectable list.'
-);
-assertSensorModel(
-    ($stringFields['TriggerValueSelection']['value'] ?? null) === 'ALARM',
-    'String trigger selection must preserve the raw String value.'
-);
 
-$legacySelectValueForm = $instance->GetSensorEditForm(new IPSList([
-    'VariableID'   => 23456,
-    'TriggerValue' => '"IDLE"'
-]));
-$legacySelectValueFields = [];
-foreach ($legacySelectValueForm as $field) {
-    if (isset($field['name'])) {
-        $legacySelectValueFields[$field['name']] = $field;
-    }
-}
-assertSensorModel(
-    ($legacySelectValueFields['TriggerValueSelection']['value'] ?? null) === 'IDLE',
-    'Previously JSON-encoded SelectValue strings must still resolve to their raw String option.'
-);
-
-$intervalEditForm = $instance->GetSensorEditForm(new IPSList([
-    'VariableID'   => 34567,
-    'TriggerValue' => '1'
-]));
-$intervalFields = [];
-foreach ($intervalEditForm as $field) {
-    if (isset($field['name'])) {
-        $intervalFields[$field['name']] = $field;
-    }
-}
-assertSensorModel(
-    ($intervalFields['TriggerValueSelection']['options'] ?? null) === [
-        ['caption' => 'Geschlossen', 'value' => '0'],
-        ['caption' => 'Offen', 'value' => '1']
-    ],
-    'Discrete value-presentation intervals must become selectable trigger states.'
-);
-
-$legacyEditForm = $instance->GetSensorEditForm(new IPSList([
-    'VariableID'   => 56789,
-    'TriggerValue' => '1'
-]));
-$legacyFields = [];
-foreach ($legacyEditForm as $field) {
-    if (isset($field['name'])) {
-        $legacyFields[$field['name']] = $field;
-    }
-}
-assertSensorModel(
-    ($legacyFields['TriggerValueSelection']['options'] ?? null) === [
-        ['caption' => 'Inaktiv', 'value' => '0'],
-        ['caption' => 'Aktiv', 'value' => '1']
-    ],
-    'Legacy profile associations must remain usable as trigger choices.'
-);
-
-$manualEditForm = $instance->GetSensorEditForm(new IPSList([
-    'VariableID'   => 45678,
-    'TriggerValue' => 'ALARM'
-]));
-$manualFields = [];
-foreach ($manualEditForm as $field) {
-    if (isset($field['name'])) {
-        $manualFields[$field['name']] = $field;
-    }
-}
-assertSensorModel(
-    ($manualFields['TriggerValueSelection']['visible'] ?? true) === false,
-    'Discrete trigger selector must be hidden when no states are defined.'
-);
-assertSensorModel(
-    ($manualFields['TriggerValueManual']['visible'] ?? false) === true
-        && ($manualFields['TriggerValueManual']['value'] ?? null) === 'ALARM',
-    'Variables without discrete states must keep the manual raw-value fallback.'
-);
-assertSensorModel(
-    ($manualFields['TriggerValueManualHint']['visible'] ?? false) === true,
-    'Manual raw-value input must explain why no selection list is available.'
-);
-
-$emptyEditForm = $instance->GetSensorEditForm(new IPSList([
+$emptyEditFields = array_column($instance->GetSensorEditForm(new IPSList([
     'VariableID'   => 0,
     'TriggerValue' => '1'
-]));
-$emptyEditFields = [];
-foreach ($emptyEditForm as $field) {
-    if (isset($field['name'])) {
-        $emptyEditFields[$field['name']] = $field;
+])), null, 'name');
+assertSensorModel(
+    ($emptyEditFields['TriggerValue']['visible'] ?? true) === false
+        && ($emptyEditFields['TriggerValueDisplay']['visible'] ?? true) === false
+        && ($emptyEditFields['TriggerValueHint']['visible'] ?? false) === true,
+    'The raw editor should prompt the user to select a variable first.'
+);
+
+foreach (['UpdateSensorTriggerValueForm', 'UpdateFaultTriggerValueForm'] as $update) {
+    foreach ([
+        [34567, '2', true, 'Symcon display value: Testalarm'],
+        [45678, '2', true, ''],
+        [99999, '2', false, '']
+    ] as [$variableID, $rawValue, $hasVariable, $caption]) {
+        $instance->TestClearFormUpdates();
+        $instance->$update($variableID, $rawValue);
+        assertSensorModel(
+            $instance->TestFormUpdates() === [
+                ['field' => 'TriggerValue', 'parameter' => 'visible', 'value' => $hasVariable],
+                ['field' => 'TriggerValueHint', 'parameter' => 'visible', 'value' => !$hasVariable],
+                ['field' => 'TriggerValueDisplay', 'parameter' => 'caption', 'value' => $caption],
+                ['field' => 'TriggerValueDisplay', 'parameter' => 'visible', 'value' => $caption !== '']
+            ],
+            'Changing the variable or raw value must update the preview without overwriting the editor value.'
+        );
     }
 }
-assertSensorModel(
-    ($emptyEditFields['TriggerValueSelection']['visible'] ?? true) === false
-        && ($emptyEditFields['TriggerValueManual']['visible'] ?? true) === false,
-    'Trigger-value editors must stay hidden until a variable is selected.'
-);
-assertSensorModel(
-    ($emptyEditFields['TriggerValueHint']['visible'] ?? false) === true,
-    'Trigger-value hint must be shown until a variable is selected.'
-);
-
-$instance->TestClearFormUpdates();
-$instance->UpdateSensorTriggerValueForm(23456, '1');
-$expectedStringOptions = json_encode([
-    ['caption' => 'Alarm', 'value' => 'ALARM'],
-    ['caption' => 'Standby', 'value' => 'IDLE']
-], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-assertSensorModel(
-    $instance->TestFormUpdates() === [
-        ['field' => 'TriggerValueSelection', 'parameter' => 'options', 'value' => $expectedStringOptions],
-        ['field' => 'TriggerValueSelection', 'parameter' => 'value', 'value' => 'ALARM'],
-        ['field' => 'TriggerValue', 'parameter' => 'value', 'value' => 'ALARM'],
-        ['field' => 'TriggerValueSelection', 'parameter' => 'visible', 'value' => true],
-        ['field' => 'TriggerValueManual', 'parameter' => 'visible', 'value' => false],
-        ['field' => 'TriggerValueHint', 'parameter' => 'visible', 'value' => false],
-        ['field' => 'TriggerValueManualHint', 'parameter' => 'visible', 'value' => false]
-    ],
-    'Selecting a String variable with options must rebuild a consistent dropdown and persist a valid raw value.'
-);
-
-$instance->TestClearFormUpdates();
-$instance->UpdateSensorTriggerValueForm(45678, 'ALARM');
-assertSensorModel(
-    $instance->TestFormUpdates() === [
-        ['field' => 'TriggerValueManual', 'parameter' => 'value', 'value' => 'ALARM'],
-        ['field' => 'TriggerValueSelection', 'parameter' => 'visible', 'value' => false],
-        ['field' => 'TriggerValueManual', 'parameter' => 'visible', 'value' => true],
-        ['field' => 'TriggerValueHint', 'parameter' => 'visible', 'value' => false],
-        ['field' => 'TriggerValueManualHint', 'parameter' => 'visible', 'value' => true]
-    ],
-    'Variables without discrete states must switch to the manual trigger-value input.'
-);
-
-$instance->TestClearFormUpdates();
-$instance->UpdateSensorTriggerValueForm(99999, '1');
-assertSensorModel(
-    $instance->TestFormUpdates() === [
-        ['field' => 'TriggerValueSelection', 'parameter' => 'visible', 'value' => false],
-        ['field' => 'TriggerValueManual', 'parameter' => 'visible', 'value' => false],
-        ['field' => 'TriggerValueHint', 'parameter' => 'visible', 'value' => true],
-        ['field' => 'TriggerValueManualHint', 'parameter' => 'visible', 'value' => false]
-    ],
-    'Selecting an invalid variable must hide both trigger-value editors.'
-);
 
 $instance->TestClearFormUpdates();
 $instance->SetSensorTriggerValue('IDLE');
@@ -1406,7 +1236,7 @@ assertSensorModel(
     $instance->TestFormUpdates() === [
         ['field' => 'TriggerValue', 'parameter' => 'value', 'value' => 'IDLE']
     ],
-    'Visible trigger-value editors must update the canonical persisted TriggerValue field.'
+    'The legacy setter must continue to update the persisted TriggerValue field.'
 );
 
 $locale = json_decode(
@@ -1435,12 +1265,11 @@ foreach ([
     'Exit-route motion detectors may remain active through the end of a configured exit delay; all other sensors must be ready.',
     '24/7 sensors trigger immediately in every system state; mode assignments and entry/exit delay are ignored.',
     '24/7 sensors trigger immediately regardless of the current arming mode; mode assignments and entry/exit delay are ignored.',
-    'Select a variable to choose its trigger value.',
-    'Off',
-    'On',
-    'No selectable values',
-    'This variable has no selectable states. Enter the raw trigger value.',
-    'Selectable variable states are shown as a consistent list; variables without discrete states keep a raw-value input.'
+    'Select a variable to enter its raw value.',
+    'Raw trigger value',
+    'Raw normal value',
+    'Raw comparison value',
+    'Symcon display value: %s'
 ] as $translationKey) {
     assertSensorModel(isset($translations[$translationKey]), 'Missing German translation for ' . $translationKey . '.');
 }

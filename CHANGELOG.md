@@ -4,6 +4,11 @@
 
 ## Korrigiert
 
+- Sensoren und Störungseingänge verwenden im Editor durchgängig Rohwerte.
+  Symcon-Beschriftungen erscheinen als Vorschau zum eingegebenen Wert.
+  Intervalldarstellungen können den eingetragenen Wert dadurch nicht mehr
+  durch einen anderen Zustand ersetzen.
+
 - Das IPSView-Dashboard nutzt bei vorgegebener Größe die volle Höhe der
   HTML-Box. Damit bleiben auch die unteren Bereiche des Dashboards erreichbar.
 
