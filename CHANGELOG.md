@@ -2,7 +2,144 @@
 
 # Unveröffentlicht
 
+## Korrigiert
+
+- Sensoren und Störungseingänge verwenden im Editor durchgängig Rohwerte.
+  Symcon-Beschriftungen erscheinen als Vorschau zum eingegebenen Wert.
+  Intervalldarstellungen können den eingetragenen Wert dadurch nicht mehr
+  durch einen anderen Zustand ersetzen.
+
+- Das IPSView-Dashboard nutzt bei vorgegebener Größe die volle Höhe der
+  HTML-Box. Damit bleiben auch die unteren Bereiche des Dashboards erreichbar.
+
+- Die IPSView-WebContent-Ausgabe übernimmt beim Einbetten nicht mehr die
+  umgebende Oberfläche, etwa das klassische WebFront. Beim Abschalten der
+  IPSView-Ausgabe wird das erzeugte HTML entfernt. Die WebContent-Variable und
+  ihre Verknüpfungen bleiben erhalten.
+
+- Normale Sensoren werden bei einem laufenden 24/7-Alarm ohne Scharfmodus
+  fehlerfrei verarbeitet. Sie aktualisieren die Scharfschaltbereitschaft,
+  ohne den Alarm zu verlängern. Freigegebene 24/7-Sensoren können den Alarm
+  weiterhin erneut auslösen. Das gilt für `main` und Zusatzbereiche.
+
+- Das Quittieren des Alarmgedächtnisses über `main` löscht nach einer
+  gemeinsamen Vorprüfung alle Bereichsgedächtnisse atomar. Solange noch ein
+  Bereich alarmiert oder ein Alarmausgang aktiv ist, bleibt die vollständige
+  Quittierung ohne Teiländerung abgelehnt; die gezielte Quittierung eines
+  Zusatzbereichs bleibt davon unabhängig.
+
+- Das sichtbare Systemprotokoll von `main` fasst gleichartige Ereignisse
+  desselben Zeitpunkts, derselben Quelle und unterschiedlicher Bereiche zu
+  einer Gesamtanlagenmeldung mit Bereichsanzahl zusammen. Bereichsansichten,
+  öffentliche Rohhistorie und Exporte behalten weiterhin jeden einzelnen
+  Bereichseintrag. Persistenz und sichtbare Listen wurden von 100
+  beziehungsweise 20 auf jeweils höchstens 200 Ereignisse erweitert.
+
+- Die sechs bestehenden `OHA_Arm*()`-Befehle behalten wieder exakt ihre
+  veröffentlichte Parameterzahl, sodass vorhandene Symcon-Skripte nach dem
+  Quellen-Update unverändert weiterlaufen. Da Symcon Standardwerte öffentlicher
+  PHP-Methoden nicht als optionale Wrapper-Parameter übernimmt, stehen für die
+  Protokollquelle jetzt getrennte, eindeutig benannte `*WithSource()`-Befehle
+  bereit. Die Befehlsreferenz nennt alle im Wrapper tatsächlich erforderlichen
+  Parameter ausdrücklich.
+
+- Über die Mehrfachsuche angelegte Störungseingänge übernehmen jetzt wie
+  Sensoren den Namen ihres direkten Parent-Objekts und bleiben dadurch bei
+  gleichnamigen Variablen ohne sichtbare Objekt-ID unterscheidbar.
+
+- Die Wiederherstellung einer laufenden Ein- oder Ausgangsverzögerung durch
+  `ApplyChanges()` aktualisiert Restzeit und Timer, führt dabei aber keine
+  zusätzliche sekündliche Countdown-Aktion aus. Die nächste Aktion erfolgt
+  regulär mit dem folgenden Timer-Takt.
+
+- Bei einer über Kachel oder IPSView gestarteten Ausgangsverzögerung bleibt das
+  Bediengerät jetzt bis zur abschließenden Scharfschaltung oder zum Abbruch
+  zugeordnet. Die bereichsbezogene Zuordnung übersteht `ApplyChanges()` und
+  Neustarts, wird danach entfernt und kann nicht in spätere Ereignisse geraten.
+
 ## Neu
+
+- Für Durchgangsfreigaben kann ein Symcon-Skript ausgewählt werden, das
+  einmalig zum ursprünglichen Fristende startet, wenn der Türkontakt
+  geschlossen ist. Es erhält die Variablen-ID und den Namen des Kontakts.
+  Beim Schließen der Tür wird die Überwachung sofort wieder aktiv.
+
+- Unter **Wartungsmodus** können Symcon-Administratoren eine vollständig
+  unscharfe OpenHomeAlarm-Instanz für Wartungsarbeiten pausieren. Die Pause
+  bleibt bei Neustarts erhalten, gilt auch für 24/7-Sensoren und wird in
+  Kachel und IPSView angezeigt. Beim Fortsetzen prüft OpenHomeAlarm die
+  aktuellen Eingänge. Beide Wechsel erscheinen im Ereignisprotokoll.
+
+- Die neuen Scharfschaltfunktionen `OHA_ArmWithSource()`,
+  `OHA_ArmHomeWithSource()`, `OHA_ArmAwayWithSource()`,
+  `OHA_ArmNightWithSource()`, `OHA_ArmPartitionWithSource()` und
+  `OHA_ArmPartitionsWithSource()` protokollieren eine ausdrücklich angegebene
+  Quellenbezeichnung. Die Zuordnung bleibt während einer Ausgangsverzögerung
+  bereichsbezogen und neustartsicher erhalten und wird nach Scharfschaltung
+  oder Abbruch entfernt.
+
+- Jeder Kachel- oder IPSView-Client kann lokal und instanzbezogen mit einem
+  lesbaren Bediengerätenamen versehen werden. Die Kachel stellt die Einstellung
+  über ein Zahnrad neben der Aktualisierung bereit, IPSView über die
+  beschriftete Schaltfläche im Sicherheitsstatus. Durch eine Bedienaktion und
+  deren verzögerten Scharfschaltabschluss erzeugte Ereignisse weisen den Namen
+  getrennt von der fachlichen Quelle aus. Der selbst angegebene Name ist keine
+  Berechtigung und ändert das bestehende CSV-Exportschema nicht.
+
+- Eine herstellerneutrale externe Alarmereignis-Schnittstelle nimmt bestätigte
+  Ereignisse eigenständiger Überwachungssoftware wie Frigate oder Blue Iris
+  entgegen. Quellen werden eindeutig einem Alarmbereich und erlaubten
+  Scharfmodi zugeordnet; die Schnittstelle kann weder scharf-/unscharfschalten
+  noch die Konfiguration ändern. Lokale Module nutzen
+  `OHA_TriggerExternalAlarmEvent()`, externe Systeme einen eigenen
+  token-geschützten JSON-WebHook. Ein getrennt versionierter Vertrag,
+  Zeitfensterprüfung und persistente Ereignis-IDs verhindern inkompatible,
+  verspätete oder doppelte Auslösungen über `ApplyChanges()` und Neustarts.
+
+- Unter **Ansicht → Sichtbare Bedienelemente** lassen sich Systemprotokoll,
+  Systemdiagnose, Auswahl der Alarmierungsart und automatische Überbrückung
+  gemeinsam für Kachel und IPSView ausblenden. Ausgeblendete Schaltoptionen
+  verwenden weiterhin ausschließlich die konfigurierte Bereichsvorgabe und
+  aktivieren keine unsichtbare Überbrückung.
+
+- Kachel und IPSView merken den zuletzt angezeigten Alarmbereich lokal und
+  instanzbezogen auf dem jeweiligen Client. Unscharfschaltcodes und der
+  Bedienzustand werden weiterhin nicht im Browser gespeichert.
+
+- Die IPSView-HTML-Box lädt das eigentliche Dashboard jetzt über eine stabile,
+  token-geschützte WebHook-Adresse. Dadurch bleibt die lokale Bereichsauswahl
+  auch nach einem IPSView-Seitenwechsel oder einem Neustart der App erhalten.
+  Die Hook-Adresse wird aus der tatsächlichen Symcon-HTTP-Herkunft ermittelt,
+  damit die Ansicht auch aus isolierten WebContent-Dokumenten der nativen App
+  und Verwaltungskonsole zuverlässig lädt; Auflösungsfehler werden sichtbar
+  gemeldet statt als leere Fläche dargestellt. Die Dashboard-Dateien werden
+  auch im synthetischen Symcon-WebHook-Kontext aus ihrem festen Modulpfad
+  geladen, sodass der authentifizierte GET-Aufruf nicht leer bleibt. Die native
+  IPSView-App öffnet das HTTP-Dashboard als oberstes Dokument statt in einem
+  inneren Fremd-Frame. Dadurch bleibt der zuletzt angezeigte Alarmbereich auch
+  dort nach einem Seitenwechsel erhalten.
+
+- Das Systemprotokoll kennzeichnet vorhandene Quellen jetzt ausdrücklich mit
+  **Quelle**. Bei `main` bleibt die vollständige Anlagenhistorie sichtbar;
+  bei einem zusätzlichen Alarmbereich zeigt die Ansicht nur dessen Ereignisse.
+
+- Kachel und IPSView zeigen laufende Ein- und Ausgangsverzögerungen zusätzlicher
+  Alarmbereiche direkt im jeweiligen Bereichsbutton: Eine kompakte Restzeit
+  wird von einem gelben Lauflicht umrahmt. Mehrere Bereichs-Countdowns bleiben
+  gleichzeitig sichtbar; bei reduzierter Bewegung erscheint ein statischer
+  Warnrahmen.
+
+- Jeder zusätzlich konfigurierte Alarmbereich erhält vier eigene flache
+  Statusvariablen für Modus, Zustand, verbleibende Verzögerung und
+  Verzögerungsquelle. Die bisherigen Variablen werden eindeutig als Zustand
+  der Gesamtanlage bezeichnet. Umbenennungen behalten Idents und Objekt-IDs;
+  nach dem Entfernen eines Bereichs bleiben seine neutralisierten Variablen bis
+  zu einer ausdrücklich bestätigten Bereinigung im Instanzformular erhalten.
+
+- Kachel- und IPSView-Farbdesigner enthalten nun jeweils eine responsive,
+  modulspezifische Beispielgrafik mit nummerierter Legende. Die Legenden
+  verwenden die exakten lokalisierten Feldnamen, erklären die sichtbare
+  Zuordnung im Alarm-Dashboard und kennzeichnen derzeit reservierte Farbrollen.
 
 - Ein neues Zustandsdiagramm in Root- und Modul-Anleitung erklärt den Ablauf
   eines einzelnen Alarmbereichs von Unscharf über Ein-/Ausgangsverzögerung bis

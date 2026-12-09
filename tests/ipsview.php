@@ -15,6 +15,7 @@ $form = (string) file_get_contents($root . '/OpenHomeAlarm/form.json');
 $html = (string) file_get_contents($root . '/OpenHomeAlarm/visualization/index.html');
 $css = (string) file_get_contents($root . '/OpenHomeAlarm/visualization/style.css');
 $javascript = (string) file_get_contents($root . '/OpenHomeAlarm/visualization/app.js');
+$ipsViewLoader = (string) file_get_contents($root . '/OpenHomeAlarm/visualization/ipsview-loader.js');
 $readme = (string) file_get_contents($root . '/OpenHomeAlarm/README.md');
 $locale = (string) file_get_contents($root . '/OpenHomeAlarm/locale.json');
 $styleHelper = (string) file_get_contents($root . '/libs/helper/IPSViewStyleHelper.php');
@@ -47,8 +48,27 @@ assertIPSView(
 );
 assertIPSView(
     str_contains($module, 'public function GetIPSViewHTML(): string')
-        && preg_match('/return (?:\$debugResult = )?\$this->RenderVisualizationHTML\(true\);/', $module) === 1,
-    'The module must expose the standalone IPSView page.'
+        && preg_match('/return (?:\$debugResult = )?\$this->RenderIPSViewEmbedHTML\(\);/', $module) === 1
+        && str_contains($module, 'private function RenderIPSViewEmbedHTML(): string')
+        && str_contains($module, '$this->VisualizationHTTPOriginScript()')
+        && str_contains($module, "file_get_contents(__DIR__ . '/visualization/ipsview-loader.js')")
+        && str_contains($module, 'protected function VisualizationAssetDirectory(): string')
+        && str_contains($module, "return __DIR__ . '/visualization';")
+        && str_contains($module, '<div data-oha-ipsview-loader>')
+        && str_contains($module, '<p data-oha-ipsview-error role="status" hidden>')
+        && str_contains($module, '<iframe data-oha-ipsview-frame')
+        && str_contains($ipsViewLoader, "currentScript?.closest('[data-oha-ipsview-loader]')")
+        && str_contains($ipsViewLoader, 'originResolver.resolve(environment)')
+        && str_contains($ipsViewLoader, "url.searchParams.set('token', configuration.token)")
+        && str_contains($ipsViewLoader, 'environment.location.replace(url)')
+        && str_contains($ipsViewLoader, 'message.hidden = false;'),
+    'The IPSView variable must scope its loader, frame and error to its own wrapper and use a WebHook-safe asset directory.'
+);
+assertIPSView(
+    preg_match('/\[data-oha-ipsview-layout="viewport"\]\s*\{[^}]*position:\s*fixed;[^}]*inset:\s*0;/s', $module) === 1
+        && preg_match('/\[data-oha-ipsview-layout="container"\]\s*\{[^}]*height:\s*100%;/s', $module) === 1
+        && preg_match('/\[data-oha-ipsview-frame\]:not\(\[hidden\]\)\s*\{[^}]*height:\s*100%;/s', $module) === 1,
+    'The embedded frame must fill its loader instead of imposing a viewport height cap on IPSView.'
 );
 assertIPSView(
     str_contains($module, '$this->RegisterHook($this->IPSViewHookAddress());')
@@ -57,9 +77,12 @@ assertIPSView(
 );
 assertIPSView(
     str_contains($module, 'protected function ProcessHookData(): void')
-        && str_contains($module, "strtoupper((string) (\$_SERVER['REQUEST_METHOD'] ?? '')) !== 'POST'")
+        && str_contains($module, "if (\$requestMethod === 'GET')")
+        && str_contains($module, "(\$_GET['view'] ?? null) !== 'dashboard'")
+        && str_contains($module, '$this->RenderVisualizationHTML(true)')
+        && str_contains($module, "if (\$requestMethod !== 'POST')")
         && str_contains($module, 'hash_equals($this->IPSViewToken(), $token)'),
-    'The IPSView bridge must require POST and its per-instance token.'
+    'The IPSView bridge must serve only the authenticated dashboard GET and authenticated action POST requests.'
 );
 assertIPSView(
     str_contains($module, "case 'Arm':")
@@ -119,9 +142,19 @@ assertIPSView(
 assertIPSView(
     str_contains($javascript, 'async function ohaIPSViewRequest(action, value)')
         && str_contains($javascript, "body.set('token', String(ohaIPSViewConfig.token));")
+        && str_contains($javascript, "body.set('clientName', ohaClientName);")
         && str_contains($javascript, "'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8'")
         && str_contains($javascript, 'handleMessage(payload);'),
     'IPSView actions must use the authenticated WebHook and feed its state back into the common renderer.'
+);
+assertIPSView(
+    str_contains($html, 'id="clientNameButton"')
+        && str_contains($html, 'id="clientSettingsOverlay"')
+        && str_contains($javascript, 'OpenHomeAlarm.ClientName.${Number(ohaOptions.instanceId)}')
+        && str_contains($javascript, 'function ohaStoreClientName(clientName)')
+        && str_contains($module, 'ExecuteVisualizationActionForClient(')
+        && str_contains($module, "\$request['clientName'] ?? null"),
+    'Each IPSView client must be able to store a readable local name and send it as optional action metadata.'
 );
 assertIPSView(
     str_contains($javascript, "await ohaIPSViewRequest('GetState', null);")

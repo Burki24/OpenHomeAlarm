@@ -6,14 +6,25 @@ const ohaVisualization = window.SYMC_VISUALIZATION && typeof window.SYMC_VISUALI
 const ohaTranslations = ohaVisualization.translations && typeof ohaVisualization.translations === 'object'
     ? ohaVisualization.translations
     : {};
+const ohaOptions = ohaVisualization.options && typeof ohaVisualization.options === 'object'
+    ? ohaVisualization.options
+    : {};
 const ohaIPSViewConfig = ohaVisualization.mode === 'ipsview'
     && ohaVisualization.runtime
     && typeof ohaVisualization.runtime === 'object'
     ? ohaVisualization.runtime
     : null;
 
+const ohaSelectedPartitionStorageKey = Number(ohaOptions.instanceId) > 0
+    ? `OpenHomeAlarm.SelectedPartition.${Number(ohaOptions.instanceId)}`
+    : '';
+const ohaClientNameStorageKey = Number(ohaOptions.instanceId) > 0
+    ? `OpenHomeAlarm.ClientName.${Number(ohaOptions.instanceId)}`
+    : '';
+
 let ohaState = ohaVisualization.state ?? null;
-let ohaSelectedPartitionID = '';
+let ohaSelectedPartitionID = ohaReadStoredPartitionID();
+let ohaClientName = ohaReadStoredClientName();
 let ohaArmPartitionIDs = [];
 let ohaArmTargetSelectionExplicit = false;
 let ohaCodeBuffer = '';
@@ -26,6 +37,7 @@ let ohaIPSViewPendingRequests = 0;
 let ohaPartitionLayoutFrame = null;
 let ohaCountdownDisplayTimer = null;
 let ohaCountdownDeadlineMilliseconds = 0;
+let ohaPartitionCountdownDisplayTimer = null;
 const ohaSystemEventTypes = new Set([
     'alarm_action_executed',
     'alarm_notification_sent'
@@ -38,6 +50,79 @@ function ohaTranslate(text) {
 
     const translated = ohaTranslations[text];
     return typeof translated === 'string' ? translated : text;
+}
+
+function ohaOptionEnabled(name) {
+    return ohaOptions[name] !== false;
+}
+
+function ohaReadStoredPartitionID() {
+    if (ohaSelectedPartitionStorageKey === '') {
+        return '';
+    }
+
+    try {
+        const partitionID = window.localStorage.getItem(ohaSelectedPartitionStorageKey) ?? '';
+        return /^[a-z][a-z0-9_-]{0,31}$/.test(partitionID) ? partitionID : '';
+    } catch (_error) {
+        return '';
+    }
+}
+
+function ohaStoreSelectedPartitionID(partitionID) {
+    if (ohaSelectedPartitionStorageKey === '' || !/^[a-z][a-z0-9_-]{0,31}$/.test(partitionID)) {
+        return;
+    }
+
+    try {
+        window.localStorage.setItem(ohaSelectedPartitionStorageKey, partitionID);
+    } catch (_error) {
+        // Client-side persistence is optional in embedded WebViews.
+    }
+}
+
+function ohaNormalizeClientName(clientName) {
+    if (typeof clientName !== 'string') {
+        return '';
+    }
+
+    return Array.from(
+        clientName
+            .replace(/[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF\s]+/g, ' ')
+            .trim()
+    ).slice(0, 64).join('');
+}
+
+function ohaReadStoredClientName() {
+    if (ohaClientNameStorageKey === '') {
+        return '';
+    }
+
+    try {
+        return ohaNormalizeClientName(window.localStorage.getItem(ohaClientNameStorageKey) ?? '');
+    } catch (_error) {
+        return '';
+    }
+}
+
+function ohaStoreClientName(clientName) {
+    if (ohaClientNameStorageKey === '') {
+        return false;
+    }
+
+    const normalized = ohaNormalizeClientName(clientName);
+    try {
+        if (normalized === '') {
+            window.localStorage.removeItem(ohaClientNameStorageKey);
+        } else {
+            window.localStorage.setItem(ohaClientNameStorageKey, normalized);
+        }
+        ohaClientName = normalized;
+
+        return true;
+    } catch (_error) {
+        return false;
+    }
 }
 
 function ohaStateCaption(name) {
@@ -109,27 +194,47 @@ function ohaEventCaption(eventName) {
         fault_activated: 'System fault detected',
         fault_cleared: 'System fault cleared',
         alarm_action_executed: 'Alarm action executed',
-        alarm_notification_sent: 'Alarm notification sent'
+        alarm_notification_sent: 'Alarm notification sent',
+        maintenance_paused: 'Alarm monitoring paused',
+        maintenance_resumed: 'Alarm monitoring resumed'
     };
 
     return ohaTranslate(captions[eventName] ?? eventName);
 }
 
 function ohaEventSource(event) {
-    const source = typeof event?.Source === 'string' ? event.Source.trim() : '';
-    if (event?.Event !== 'alarm_action_executed' || source === '') {
-        return source;
+    let source = typeof event?.Source === 'string' ? event.Source.trim() : '';
+    if (source === '') {
+        return '';
     }
 
-    const separator = source.indexOf(':');
-    if (separator < 0 || source.indexOf(':', separator + 1) >= 0) {
-        return source;
+    if (event?.Event === 'alarm_action_executed') {
+        const separator = source.indexOf(':');
+        if (separator >= 0 && source.indexOf(':', separator + 1) < 0) {
+            const stepName = source.slice(0, separator).trim();
+            const actionName = source.slice(separator + 1).trim();
+
+            if (stepName !== '' && stepName === actionName) {
+                source = actionName;
+            }
+        }
     }
 
-    const stepName = source.slice(0, separator).trim();
-    const actionName = source.slice(separator + 1).trim();
+    return `${ohaTranslate('Event source')}: ${source}`;
+}
 
-    return stepName !== '' && stepName === actionName ? actionName : source;
+function ohaEventClientName(event) {
+    const clientName = typeof event?.ClientName === 'string' ? event.ClientName.trim() : '';
+
+    return clientName === '' ? '' : `${ohaTranslate('Operating device')}: ${clientName}`;
+}
+
+function ohaEventPartitionCount(event) {
+    const partitionCount = Number(event?.PartitionCount);
+
+    return Number.isInteger(partitionCount) && partitionCount > 1
+        ? `${partitionCount} ${ohaTranslate('areas')}`
+        : '';
 }
 
 function ohaFormatEventTime(timestamp) {
@@ -213,10 +318,11 @@ function ohaSelectedState(state = ohaState) {
     const fallbackID = typeof state.DefaultPartition === 'string' ? state.DefaultPartition : partitions[0].ID;
     if (!partitions.some((partition) => partition.ID === ohaSelectedPartitionID)) {
         ohaSelectedPartitionID = fallbackID;
+        ohaStoreSelectedPartitionID(ohaSelectedPartitionID);
     }
     const partition = state.Partitions[ohaSelectedPartitionID] ?? partitions[0];
-    const recentEvents = Array.isArray(state.RecentEvents)
-        ? state.RecentEvents
+    const recentEvents = partition.ID === fallbackID
+        ? (Array.isArray(state.RecentEventsSummary) ? state.RecentEventsSummary : [])
         : (Array.isArray(partition.RecentEvents) ? partition.RecentEvents : []);
     const diagnosticItems = Array.isArray(state.Diagnostics?.Items)
         ? state.Diagnostics.Items.filter((item) => item.PartitionID === partition.ID)
@@ -225,6 +331,8 @@ function ohaSelectedState(state = ohaState) {
 
     return {
         ...partition,
+        Alarm: partition.ID === fallbackID ? state.Alarm : partition.Alarm,
+        Capabilities: partition.ID === fallbackID ? state.Capabilities : partition.Capabilities,
         ApiVersion: state.ApiVersion,
         DefaultPartition: state.DefaultPartition,
         Partitions: state.Partitions,
@@ -282,6 +390,7 @@ function ohaRenderPartitions(state) {
     document.getElementById('ohaRoot').dataset.partitionSelectorVisible = nav.hidden ? 'false' : 'true';
     tabs.replaceChildren();
     if (nav.hidden) {
+        ohaClearPartitionCountdownDisplayTimer();
         ohaSchedulePartitionNavHeight();
         return;
     }
@@ -296,9 +405,12 @@ function ohaRenderPartitions(state) {
         const hasFault = Boolean(partition.Faults?.Active);
         const hasAlarmMemory = Boolean(partition.Alarm?.MemoryActive);
         const partitionName = partition.Name || partition.ID;
+        const countdownActive = partition.ID !== state.DefaultPartition
+            && (stateName === 'exit_delay' || stateName === 'entry_delay');
         control.className = 'oha-partition-control';
         control.dataset.active = partition.ID === ohaSelectedPartitionID ? 'true' : 'false';
         control.dataset.state = stateName;
+        control.dataset.countdownActive = countdownActive ? 'true' : 'false';
         button.className = 'oha-partition-tab';
         button.type = 'button';
         button.dataset.partitionId = partition.ID;
@@ -307,16 +419,16 @@ function ohaRenderPartitions(state) {
         button.dataset.fault = hasFault ? 'true' : 'false';
         button.dataset.alarmMemory = hasAlarmMemory ? 'true' : 'false';
         button.setAttribute('aria-pressed', button.dataset.active);
-        const statusDescription = [partitionName, ohaStateCaption(stateName)];
+        const statusDescription = [partitionName];
+        if (!countdownActive) {
+            statusDescription.push(ohaStateCaption(stateName));
+        }
         if (hasFault) {
             statusDescription.push(ohaTranslate('System fault active'));
         }
         if (hasAlarmMemory) {
             statusDescription.push(ohaTranslate('Alarm stored'));
         }
-        button.setAttribute('aria-label', statusDescription.join(', '));
-        button.title = statusDescription.join(' · ');
-
         const indicator = document.createElement('span');
         indicator.className = 'oha-partition-status';
         indicator.setAttribute('aria-hidden', 'true');
@@ -345,6 +457,21 @@ function ohaRenderPartitions(state) {
             memoryBadge.appendChild(memoryIcon);
             badges.appendChild(memoryBadge);
         }
+        if (countdownActive) {
+            const countdown = document.createElement('span');
+            const deadline = Math.max(0, Number(partition.Delay?.Deadline) || 0);
+            const remaining = Math.max(0, Number(partition.Delay?.Remaining) || 0);
+            countdown.className = 'oha-partition-countdown';
+            countdown.dataset.partitionCountdownDeadline = String(
+                deadline > 0 ? deadline * 1000 : Date.now() + (remaining * 1000)
+            );
+            countdown.setAttribute('aria-hidden', 'true');
+            countdown.textContent = `${remaining} s`;
+            badges.appendChild(countdown);
+            statusDescription.push(`${ohaStateCaption(stateName)} ${remaining} s`);
+        }
+        button.setAttribute('aria-label', statusDescription.join(', '));
+        button.title = statusDescription.join(' · ');
         button.append(indicator, label, badges);
         targetToggle.className = 'oha-partition-target-toggle';
         targetToggle.type = 'button';
@@ -358,6 +485,7 @@ function ohaRenderPartitions(state) {
         control.append(button, targetToggle);
         tabs.appendChild(control);
     }
+    ohaRefreshPartitionCountdownDisplays();
     ohaSchedulePartitionNavHeight();
 }
 
@@ -370,6 +498,7 @@ function ohaRequestPartitionAction(action, value = null) {
             payload.PartitionID = targetIDs[0];
             if (!targetIDs.includes(partitionID)) {
                 ohaSelectedPartitionID = targetIDs[0];
+                ohaStoreSelectedPartitionID(ohaSelectedPartitionID);
             }
         }
         if (targetIDs.length > 1) {
@@ -499,6 +628,33 @@ function ohaClearCountdownDisplayTimer() {
     }
 }
 
+function ohaClearPartitionCountdownDisplayTimer() {
+    if (ohaPartitionCountdownDisplayTimer !== null) {
+        window.clearTimeout(ohaPartitionCountdownDisplayTimer);
+        ohaPartitionCountdownDisplayTimer = null;
+    }
+}
+
+function ohaRefreshPartitionCountdownDisplays() {
+    ohaClearPartitionCountdownDisplayTimer();
+    let hasActiveCountdown = false;
+    document.querySelectorAll('[data-partition-countdown-deadline]').forEach((countdown) => {
+        const deadline = Math.max(0, Number(countdown.dataset.partitionCountdownDeadline) || 0);
+        const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+        const control = countdown.closest('.oha-partition-control');
+        countdown.textContent = `${remaining} s`;
+        countdown.hidden = remaining <= 0;
+        if (control) {
+            control.dataset.countdownActive = remaining > 0 ? 'true' : 'false';
+        }
+        hasActiveCountdown ||= remaining > 0;
+    });
+
+    if (hasActiveCountdown) {
+        ohaPartitionCountdownDisplayTimer = window.setTimeout(ohaRefreshPartitionCountdownDisplays, 200);
+    }
+}
+
 function ohaRefreshCountdownDisplay() {
     ohaClearCountdownDisplayTimer();
     if (ohaCountdownDeadlineMilliseconds <= 0) {
@@ -531,21 +687,25 @@ function ohaRefreshVisibleCountdown() {
     if (['exit_delay', 'entry_delay'].includes(state?.State?.Name)) {
         ohaStartCountdownDisplay(state);
     }
+    ohaRefreshPartitionCountdownDisplays();
 }
 
 function ohaRenderHero(state) {
     const root = document.getElementById('ohaRoot');
     const stateName = state.State.Name;
+    const paused = Boolean(ohaState.MaintenancePaused);
     const countdownActive = stateName === 'exit_delay' || stateName === 'entry_delay';
 
-    root.dataset.state = stateName;
+    root.dataset.state = paused ? 'maintenance' : stateName;
     document.getElementById('heroEyebrow').textContent = ohaHeroEyebrow(state);
-    document.getElementById('stateLabel').textContent = ohaStateCaption(stateName);
-    document.getElementById('heroMessage').textContent = ohaHeroMessage(state);
+    document.getElementById('stateLabel').textContent = paused ? ohaTranslate('Maintenance mode') : ohaStateCaption(stateName);
+    document.getElementById('heroMessage').textContent = paused
+        ? ohaTranslate('Monitoring is paused for all areas. This includes 24/7 sensors and fault inputs.')
+        : ohaHeroMessage(state);
     document.getElementById('modeLabel').textContent = ohaModeCaption(state.Mode.Name);
     const stateIcon = document.querySelector('#stateIcon i');
     if (stateIcon) {
-        stateIcon.className = `fa-light ${ohaStateIcon(stateName)}`;
+        stateIcon.className = `fa-light ${paused ? 'fa-pause' : ohaStateIcon(stateName)}`;
     }
 
     const countdown = document.getElementById('heroCountdown');
@@ -655,7 +815,11 @@ function ohaRenderArming(state) {
     }
     delivery.dataset.partitionId = state.ID;
     delivery.dataset.wasDisarmed = isDisarmed ? 'true' : 'false';
-    delivery.hidden = !isDisarmed;
+    const showAlarmResponseSelection = ohaOptionEnabled('showAlarmResponseSelection');
+    if (!showAlarmResponseSelection) {
+        delivery.dataset.selection = 'default';
+    }
+    delivery.hidden = !isDisarmed || !showAlarmResponseSelection;
     document.getElementById('armDeliveryLabel').textContent = ohaTranslate('Alarm response');
     const defaultResponses = Array.from(new Set(targetStates.map((target) => Boolean(target.SilentByDefault))));
     document.getElementById('armDeliveryDefault').textContent = defaultResponses.length === 1
@@ -679,7 +843,11 @@ function ohaRenderArming(state) {
         bypass.dataset.enabled = 'false';
     }
     bypass.dataset.partitionId = state.ID;
-    bypass.hidden = !isDisarmed || !hasBypassableBlocker;
+    const showAutomaticBypassSelection = ohaOptionEnabled('showAutomaticBypassSelection');
+    if (!showAutomaticBypassSelection) {
+        bypass.dataset.enabled = 'false';
+    }
+    bypass.hidden = !isDisarmed || !hasBypassableBlocker || !showAutomaticBypassSelection;
     document.getElementById('armBypassLabel').textContent = ohaTranslate('Arm with permitted active sensors');
     document.getElementById('armBypassHint').textContent = ohaTranslate('Only sensors explicitly permitted for automatic bypass are ignored once.');
     const bypassSwitch = bypass.querySelector('[data-bypass-switch]');
@@ -729,7 +897,7 @@ function ohaRenderSummary(state) {
 
     document.getElementById('summaryMonitoringLabel').textContent = ohaTranslate('Monitoring');
     document.getElementById('summaryMonitoringValue').textContent = ohaTranslate(
-        monitoringActive ? 'Active' : (ohaAnyModeReady(state) ? 'Ready' : 'Not ready')
+        ohaState.MaintenancePaused ? 'Paused' : (monitoringActive ? 'Active' : (ohaAnyModeReady(state) ? 'Ready' : 'Not ready'))
     );
 
     document.getElementById('summaryFaultLabel').textContent = ohaTranslate('System status');
@@ -905,7 +1073,7 @@ function ohaRenderSensorManagement(state) {
     const list = document.getElementById('sensorManagementList');
     const operations = ohaCollectSensorOperations(state);
 
-    panel.hidden = operations.length === 0;
+    panel.hidden = Boolean(ohaState.MaintenancePaused) || operations.length === 0;
     list.replaceChildren();
     if (panel.hidden) {
         return;
@@ -972,7 +1140,7 @@ function ohaRenderEventHistory(state) {
     const list = document.getElementById('eventHistoryList');
     const events = Array.isArray(state.RecentEvents) ? state.RecentEvents : [];
 
-    panel.hidden = events.length === 0;
+    panel.hidden = !ohaOptionEnabled('showEventHistory') || events.length === 0;
     list.replaceChildren();
     if (panel.hidden) {
         return;
@@ -999,7 +1167,14 @@ function ohaRenderEventHistory(state) {
                 : '');
         title.textContent = [scopeName, ohaEventCaption(event.Event)].filter(Boolean).join(': ');
         const detail = document.createElement('span');
-        detail.textContent = [ohaEventSource(event), ohaFormatEventTime(event.Time)].filter(Boolean).join(' · ');
+        detail.textContent = [
+            ohaEventSource(event),
+            ohaEventPartitionCount(event),
+            ohaEventClientName(event),
+            ohaFormatEventTime(event.Time)
+        ]
+            .filter(Boolean)
+            .join(' · ');
         copy.append(title, detail);
         row.append(marker, copy);
         list.appendChild(row);
@@ -1014,7 +1189,7 @@ function ohaRenderDiagnostics(state) {
         : null;
     const items = Array.isArray(diagnostics?.Items) ? diagnostics.Items : [];
 
-    panel.hidden = items.length === 0;
+    panel.hidden = !ohaOptionEnabled('showDiagnostics') || items.length === 0;
     list.replaceChildren();
     if (panel.hidden) {
         return;
@@ -1223,6 +1398,16 @@ function ohaRenderStaticText() {
     document.getElementById('inlineCodepadClear').setAttribute('aria-label', ohaTranslate('Clear code entry'));
     document.getElementById('inlineCodepadConfirm').setAttribute('aria-label', ohaTranslate('Deactivate'));
     document.getElementById('inlineCodepadGrid').setAttribute('aria-label', ohaTranslate('Code pad'));
+    document.getElementById('clientNameButtonLabel').textContent = ohaTranslate('Operating device');
+    document.getElementById('clientSettingsTitle').textContent = ohaTranslate('Name this operating device');
+    document.getElementById('clientSettingsDescription').textContent = ohaTranslate('This name is stored only on this device and is sent with actions from this visualization. It does not grant permissions.');
+    document.getElementById('clientSettingsClose').setAttribute('aria-label', ohaTranslate('Cancel'));
+    document.getElementById('clientNameInputLabel').textContent = ohaTranslate('Device name');
+    document.getElementById('clientNameInput').setAttribute('placeholder', ohaTranslate('e.g. Tablet hallway'));
+    document.getElementById('clientNameHint').textContent = ohaTranslate('Leave empty to remove the stored name.');
+    document.getElementById('clientSettingsCancel').textContent = ohaTranslate('Cancel');
+    document.getElementById('clientSettingsSave').textContent = ohaTranslate('Save');
+    ohaRenderClientSettings();
 }
 
 function ohaRender() {
@@ -1243,7 +1428,11 @@ function ohaRender() {
     ohaRenderEventHistory(selectedState);
     ohaRenderDiagnostics(selectedState);
     ohaUpdateOperationsLayout();
+    document.getElementById('armingSection').hidden = Boolean(ohaState.MaintenancePaused);
     ohaRenderArming(selectedState);
+    if (ohaState.MaintenancePaused) {
+        ohaRenderArmTargets(false);
+    }
     ohaRenderInlineCodepad(selectedState);
     ohaRenderDisarm(selectedState);
     ohaScheduleCodeLockRefresh(selectedState);
@@ -1258,6 +1447,7 @@ async function ohaIPSViewRequest(action, value) {
     body.set('token', String(ohaIPSViewConfig.token));
     body.set('action', action);
     body.set('value', JSON.stringify(value));
+    body.set('clientName', ohaClientName);
 
     ohaIPSViewPendingRequests += 1;
     try {
@@ -1282,6 +1472,15 @@ async function ohaIPSViewRequest(action, value) {
     }
 }
 
+function ohaNativeActionEnvelope(value) {
+    return JSON.stringify({
+        Transport: 'openhomealarm-visualization',
+        Version: 1,
+        Value: value,
+        ClientName: ohaClientName
+    });
+}
+
 function ohaHandleTransportError(ident, error) {
     console.error('OpenHomeAlarm IPSView request failed:', error);
     if (ident !== 'DisarmWithCode') {
@@ -1295,8 +1494,11 @@ function ohaHandleTransportError(ident, error) {
 }
 
 function ohaRequestAction(ident, value) {
+    if (ohaState?.MaintenancePaused && !['RefreshVisualization', 'ExportEventHistory', 'ExportDiagnostics'].includes(ident)) {
+        return;
+    }
     if (typeof requestAction === 'function') {
-        requestAction(ident, value);
+        requestAction(ident, ohaNativeActionEnvelope(value));
         return;
     }
 
@@ -1484,11 +1686,60 @@ function ohaResetCodeEntry() {
     ohaUpdateCodepad();
 }
 
+function ohaRenderClientSettings() {
+    const button = document.getElementById('clientNameButton');
+    const tileButton = document.getElementById('clientNameTileButton');
+    button.hidden = !ohaIPSViewConfig;
+    tileButton.hidden = Boolean(ohaIPSViewConfig);
+    const value = ohaClientName === '' ? ohaTranslate('Not named') : ohaClientName;
+    const description = `${ohaTranslate('Operating device')}: ${value}`;
+    document.getElementById('clientNameButtonValue').textContent = value;
+    button.setAttribute('aria-label', description);
+    button.setAttribute('title', description);
+    tileButton.setAttribute('aria-label', description);
+    tileButton.setAttribute('title', description);
+}
+
+function ohaOpenClientSettings() {
+    ohaCloseCodepad();
+    const overlay = document.getElementById('clientSettingsOverlay');
+    const input = document.getElementById('clientNameInput');
+    const error = document.getElementById('clientNameError');
+    input.value = ohaClientName;
+    error.hidden = true;
+    error.textContent = '';
+    overlay.hidden = false;
+    document.body.classList.add('oha-modal-open');
+    window.requestAnimationFrame(() => {
+        input.focus();
+        input.select();
+    });
+}
+
+function ohaCloseClientSettings() {
+    document.getElementById('clientSettingsOverlay').hidden = true;
+    document.body.classList.remove('oha-modal-open');
+}
+
+function ohaSaveClientSettings() {
+    const input = document.getElementById('clientNameInput');
+    const error = document.getElementById('clientNameError');
+    if (!ohaStoreClientName(input.value)) {
+        error.textContent = ohaTranslate('The name could not be stored on this device.');
+        error.hidden = false;
+        return;
+    }
+
+    ohaRenderClientSettings();
+    ohaCloseClientSettings();
+}
+
 function ohaOpenCodepad(action = 'DisarmPartitionWithCode') {
     if (!ohaCodeInputAllowed()) {
         return;
     }
 
+    ohaCloseClientSettings();
     const overlay = document.getElementById('codepadOverlay');
     ohaCodeAction = action;
     ohaResetCodeEntry();
@@ -1652,7 +1903,8 @@ function ohaFindInteractiveControl(event) {
 
     return target.closest(
         '[data-code-digit], [data-code-delete], [data-code-clear], [data-code-confirm], '
-        + '[data-partition-id], [data-arm-target-id], [data-delivery-switch], [data-bypass-switch], [data-action="arm"], [data-operation], #disarmButton, #refreshButton, #codepadClose'
+        + '[data-partition-id], [data-arm-target-id], [data-delivery-switch], [data-bypass-switch], [data-action="arm"], [data-operation], '
+        + '#disarmButton, #refreshButton, #codepadClose, #clientNameButton, #clientNameTileButton, #clientSettingsClose, #clientSettingsCancel, #clientSettingsSave'
     );
 }
 
@@ -1748,6 +2000,7 @@ function ohaHandleInteractiveClick(event) {
 
     if (control.matches('[data-partition-id]')) {
         ohaSelectedPartitionID = control.dataset.partitionId ?? '';
+        ohaStoreSelectedPartitionID(ohaSelectedPartitionID);
         if (!ohaArmTargetSelectionExplicit) {
             ohaArmPartitionIDs = ohaSelectedPartitionID ? [ohaSelectedPartitionID] : [];
         }
@@ -1788,6 +2041,21 @@ function ohaHandleInteractiveClick(event) {
 
     if (control.id === 'refreshButton') {
         ohaRequestAction('RefreshVisualization', true);
+        return;
+    }
+
+    if (control.id === 'clientNameButton' || control.id === 'clientNameTileButton') {
+        ohaOpenClientSettings();
+        return;
+    }
+
+    if (control.id === 'clientSettingsSave') {
+        ohaSaveClientSettings();
+        return;
+    }
+
+    if (control.id === 'clientSettingsClose' || control.id === 'clientSettingsCancel') {
+        ohaCloseClientSettings();
         return;
     }
 
@@ -1852,7 +2120,25 @@ document.getElementById('codepadOverlay').addEventListener('click', (event) => {
     }
 });
 
+document.getElementById('clientSettingsOverlay').addEventListener('click', (event) => {
+    if (event.target === event.currentTarget) {
+        ohaCloseClientSettings();
+    }
+});
+
 document.addEventListener('keydown', (event) => {
+    const clientSettingsOverlay = document.getElementById('clientSettingsOverlay');
+    if (!clientSettingsOverlay.hidden) {
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            ohaCloseClientSettings();
+        } else if (event.key === 'Enter' && event.target === document.getElementById('clientNameInput')) {
+            event.preventDefault();
+            ohaSaveClientSettings();
+        }
+        return;
+    }
+
     const overlay = document.getElementById('codepadOverlay');
     const inlineCodepad = document.getElementById('inlineCodepad');
     const overlayOpen = !overlay.hidden;

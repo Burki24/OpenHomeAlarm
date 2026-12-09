@@ -65,6 +65,21 @@ function GetValue(int $variableID): mixed
     return $testValues[$variableID];
 }
 
+$passageScriptCalls = [];
+
+function IPS_ScriptExists(int $scriptID): bool
+{
+    return $scriptID === 9401;
+}
+
+function IPS_RunScriptEx(int $scriptID, array $parameters): bool
+{
+    global $passageScriptCalls;
+    $passageScriptCalls[] = [$scriptID, $parameters];
+
+    return true;
+}
+
 class IPSModuleStrict
 {
     /** @var array<string,mixed> */
@@ -114,6 +129,11 @@ class IPSModuleStrict
         $value = $this->attributes[$name] ?? '';
 
         return is_string($value) ? $value : '';
+    }
+
+    public function TestTimerInterval(string $name): int
+    {
+        return $this->timers[$name]['interval'] ?? 0;
     }
 
     public function TestSetAttributeString(string $name, string $value): void
@@ -810,6 +830,7 @@ assertBypass(
 $testValues[7003] = false;
 $multiPassage = new OpenHomeAlarm();
 $multiPassage->Create();
+$multiPassage->TestSetPropertyInteger('PassageEndScript', 9401);
 $multiPassage->TestSetPropertyInteger('ExitDelaySeconds', 0);
 $multiPassage->TestSetPropertyString(
     'Partitions',
@@ -839,6 +860,109 @@ $multiPassageRuntime = json_decode($multiPassage->TestAttributeString('PassageRu
 assertBypass(
     array_keys($multiPassageRuntime) === ['garage', 'shed'],
     'A valid multi-area passage must create matching releases only for the requested areas.'
+);
+$testValues[7003] = true;
+$multiPassage->MessageSink(time(), 7003, VM_UPDATE, [true, false, 0]);
+$testValues[7003] = false;
+$multiPassage->MessageSink(time(), 7003, VM_UPDATE, [false, true, 0]);
+$multiPassage->UpdatePassageRuntime();
+assertBypass(
+    $passageScriptCalls === [] && $multiPassage->TestAttributeString('PassageRuntime') === '[]'
+        && $multiPassage->TestTimerInterval('PassageRuntime') > 0,
+    'Closing must end monitoring bypass immediately and leave the script waiting for its original deadline.'
+);
+$pendingPassageScripts = json_decode($multiPassage->TestAttributeString('PendingPassageEndScripts') ?: '[]', true, 512, JSON_THROW_ON_ERROR);
+assertBypass(
+    ($pendingPassageScripts[7003]['Deadline'] ?? null) === $multiPassageRuntime['garage']['Deadline'],
+    'The optional script must retain the original deadline after closing.'
+);
+$multiPassage->MessageSink(time(), 0, IPS_KERNELSTARTED, []);
+assertBypass(
+    $passageScriptCalls === []
+        && json_decode($multiPassage->TestAttributeString('PendingPassageEndScripts'), true, 512, JSON_THROW_ON_ERROR) === $pendingPassageScripts
+        && $multiPassage->TestTimerInterval('PassageRuntime') > 0,
+    'Restart before the deadline must retain the original script deadline and reschedule its timer.'
+);
+$pendingPassageScripts[7003]['Deadline'] = time() - 1;
+$multiPassage->TestSetAttributeString('PendingPassageEndScripts', json_encode($pendingPassageScripts, JSON_THROW_ON_ERROR));
+$multiPassage->UpdatePassageRuntime();
+$multiPassage->UpdatePassageRuntime();
+assertBypass(
+    count($passageScriptCalls) === 1
+        && $passageScriptCalls[0][0] === 9401
+        && $passageScriptCalls[0][1]['OHA_PASSAGE_SENSOR_ID'] === 7003
+        && $passageScriptCalls[0][1]['OHA_PASSAGE_SENSOR_NAME'] === 'Shared door'
+        && $multiPassage->TestTimerInterval('PassageRuntime') === 0,
+    'A closed contact shared by two areas must start the script exactly once with the contact as the source.'
+);
+
+$createPassageScriptFixture = static function (int $contactID = 7001, string $triggerValue = 'true', string $condition = 'equals'): OpenHomeAlarm
+{
+    $module = new OpenHomeAlarm();
+    $module->Create();
+    $module->TestSetPropertyInteger('PassageEndScript', 9401);
+    $module->TestSetPropertyString('Sensors', json_encode([
+        array_replace(bypassSensor($contactID, 'Door', armAway: true, allowPassage: true), [
+            'TriggerValue'     => $triggerValue,
+            'TriggerCondition' => $condition
+        ])
+    ], JSON_THROW_ON_ERROR));
+    $module->ApplyChanges();
+    assertBypass($module->ArmAway(0) && $module->GrantPassage($contactID, 90), 'The script test requires an approved main-area passage.');
+
+    return $module;
+};
+$makePassageScriptDue = static function (OpenHomeAlarm $module, int $contactID = 7001): void
+{
+    foreach (['PassageRuntime', 'PendingPassageEndScripts'] as $attribute) {
+        $stored = json_decode($module->TestAttributeString($attribute), true, 512, JSON_THROW_ON_ERROR);
+        $key = $attribute === 'PassageRuntime' ? 'main' : $contactID;
+        if (isset($stored[$key])) {
+            $stored[$key]['Deadline'] = time() - 1;
+            $module->TestSetAttributeString($attribute, json_encode($stored, JSON_THROW_ON_ERROR));
+        }
+    }
+};
+$passageScriptCalls = [];
+foreach (['opened', 'unreadable', 'disarmed', 'restart after deadline'] as $scenario) {
+    $testValues[7001] = false;
+    $scriptPassage = $createPassageScriptFixture();
+    switch ($scenario) {
+        case 'opened':
+            $testValues[7001] = true;
+            $scriptPassage->MessageSink(time(), 7001, VM_UPDATE, [true, false, 0]);
+            break;
+        case 'unreadable':
+            unset($testValues[7001]);
+            break;
+        case 'disarmed':
+            $scriptPassage->Disarm();
+            assertBypass($scriptPassage->TestAttributeString('PendingPassageEndScripts') === '[]', 'Disarming must cancel the pending script.');
+            break;
+    }
+    $makePassageScriptDue($scriptPassage);
+    if ($scenario === 'restart after deadline') {
+        $scriptPassage->MessageSink(time(), 0, IPS_KERNELSTARTED, []);
+    }
+    $scriptPassage->UpdatePassageRuntime();
+    assertBypass($passageScriptCalls === [], 'The script must not start when the passage is ' . $scenario . '.');
+    if ($scenario === 'opened') {
+        assertBypass($scriptPassage->TestValue('State') === 4, 'An open door must still trigger the normal timeout alarm.');
+    }
+}
+
+$testValues[7004] = 2;
+$ambiguousContact = $createPassageScriptFixture(7004, '1');
+$makePassageScriptDue($ambiguousContact, 7004);
+$ambiguousContact->UpdatePassageRuntime();
+assertBypass($passageScriptCalls === [], 'A value other than an explicitly configured closed state cannot authorize a non-Boolean contact.');
+$explicitClosedContact = $createPassageScriptFixture(7004, '2', 'not_equals');
+$makePassageScriptDue($explicitClosedContact, 7004);
+$explicitClosedContact->ApplyChanges();
+$explicitClosedContact->UpdatePassageRuntime();
+assertBypass(
+    count($passageScriptCalls) === 1 && $passageScriptCalls[0][1]['OHA_PASSAGE_SENSOR_ID'] === 7004,
+    'An unchanged, explicitly closed contact may start the script once at the deadline, including after applying the configuration.'
 );
 
 $passageEvents = json_decode($passage->GetEventHistory(), true, 512, JSON_THROW_ON_ERROR);

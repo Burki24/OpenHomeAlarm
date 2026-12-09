@@ -61,7 +61,7 @@ aktivierte Anlage.
 
 Das Modul stellt das grundlegende Zustandsmodell der Alarmanlage, ein herstellerunabhängiges Sensor-/Trigger-Datenmodell, die aktive Sensorüberwachung, die globale und modusabhängige Scharfschaltbereitschaft inklusive der jeweils blockierenden Sensoren, die zielmodusabhängige Scharf-/Unscharf-Logik, temporäre Sensorüberbrückungen für einen Scharfschaltzyklus, einmalige zeitbegrenzte Durchgangsfreigaben im scharfen Zustand, dauerhaft aktive 24/7-Sensoren, timerbasierte Eingangs- und Ausgangsverzögerungen mit laufendem Countdown-Status und getrennten Aktionen für Countdown-Start, jede Countdown-Sekunde und Countdown-Ende, eine optionale Aktion nach dem vollständigen Unscharfschalten, Ausgangsweg-Sensoren, konfigurierbare Alarm-Eskalationsaktionen mit optionaler automatischer Alarmdauer und separatem Stoppen von Signalgebern, eine 24/7-Systemüberwachung für Manipulation, Batterie-/Stromversorgung, Kommunikation und Gerätestörungen mit optionaler Scharfschaltblockade oder Alarmauslösung, eine optionale Code-Prüfung zum Unscharfschalten, ein quittierbares Alarmgedächtnis, ein persistentes Sicherheits-Ereignisprotokoll sowie eine versionierte öffentliche Bedien-API bereit. Betriebsmodus und Systemzustand werden bewusst getrennt geführt, damit beispielsweise ein Alarm weiterhin erkennen lässt, ob zuvor Zuhause-, Abwesend- oder Nachtbetrieb aktiv war.
 
-Symcon-Variablen können als Sensor oder Auslöser hinterlegt und den Scharfmodi Zuhause, Abwesend und Nacht zugeordnet werden. Zusätzlich kann ein Sensor als **24/7 aktiv** markiert werden und löst dann unabhängig vom Scharfmodus sofort aus. Sensortyp, Auswertung sowie die Nutzung als Ausgangsweg und der Eingangsverzögerung werden ebenfalls gespeichert. Die Auswertung erfolgt wahlweise beim ausgewählten **Auslösewert** oder bei jeder **Abweichung vom Normalwert**. Boolean-, String- und numerische Zustände werden dabei einheitlich als Auswahlliste mit den in Symcon hinterlegten Beschriftungen angeboten. Für Bewegungsmelder oder vergleichbare Sensoren kann zusätzlich **Alarm bei erneuter Auslösung verlängern** aktiviert werden. Löst ein solcher Sensor während eines laufenden Alarms erneut aus, beginnt die Alarmdauer erneut und die Eskalationsaktionen werden noch einmal ausgeführt.
+Symcon-Variablen können als Sensor oder Auslöser hinterlegt und den Scharfmodi Zuhause, Abwesend und Nacht zugeordnet werden. Zusätzlich kann ein Sensor als **24/7 aktiv** markiert werden und löst dann unabhängig vom Scharfmodus sofort aus. Sensortyp, Auswertung sowie die Nutzung als Ausgangsweg und der Eingangsverzögerung werden ebenfalls gespeichert. Die Auswertung erfolgt wahlweise beim eingetragenen **Auslösewert** oder bei jeder **Abweichung vom Normalwert**. Geben Sie den Wert als Rohwert ein. Falls Symcon eine passende Beschriftung liefert, zeigt der Editor sie unter dem Eingabefeld an. Für Bewegungsmelder oder vergleichbare Sensoren kann zusätzlich **Alarm bei erneuter Auslösung verlängern** aktiviert werden. Löst ein solcher Sensor während eines laufenden Alarms erneut aus, beginnt die Alarmdauer erneut und die Eskalationsaktionen werden noch einmal ausgeführt.
 
 Jeder Sensor und Störungseingang bleibt über seine Symcon-Variablen-ID zugeordnet,
 auch wenn mehrere Variablen denselben Namen tragen oder später umbenannt werden.
@@ -166,6 +166,33 @@ Bereichs-IDs sind installationsabhängig.
 vollständig unscharfer Anlage übernommen. Laufende Sicherheitszustände können
 dadurch nicht unbemerkt durch eine neue Konfiguration verändert werden.
 
+### Wartungsmodus für die gesamte Instanz
+
+Öffnen Sie in der Symcon-Verwaltungskonsole die OpenHomeAlarm-Instanz und
+wählen Sie unter **Wartungsmodus** die Schaltfläche **Alarmüberwachung
+pausieren**. Bestätigen Sie die Rückfrage. Die Schaltfläche wirkt sofort und
+erfordert einen Symcon-Administrator.
+
+- Die Pause ist erst möglich, wenn alle Alarmbereiche unscharf und alle
+  Alarmausgänge zurückgesetzt sind. Bei einem scharfen Bereich, einem Countdown
+  oder einem aktiven Alarm nennt die Rückmeldung den betroffenen Bereich.
+  Gespeicherte Alarme lassen sich nach der Wartung weiterhin quittieren.
+- Während der Pause überwacht OpenHomeAlarm auch die 24/7-Sensoren und
+  Störungseingänge nicht. Schaltbefehle, Wochenpläne und externe Alarmereignisse
+  sind gesperrt. Kachel und IPSView zeigen den Wartungsmodus an. Konfiguration,
+  Ereignisprotokoll und Diagnose bleiben zugänglich.
+- Die Pause bleibt nach **Änderungen übernehmen**, nach einer
+  Konfigurationswiederherstellung in derselben Instanz und nach einem
+  Symcon-Neustart aktiv. Wählen Sie **Alarmüberwachung fortsetzen**, um die
+  Eingänge neu prüfen zu lassen. Ausgelöste 24/7-Sensoren oder neu aktive
+  alarmierende Störungseingänge können sofort einen Alarm auslösen. Verpasste Wochenpläne
+  bis einschließlich der Minute des Fortsetzens und alte externe Ereignisse
+  werden nicht nachgeholt.
+
+`OHA_GetControlState()` liefert den Wartungszustand im Boolean-Feld
+`MaintenancePaused`. Die bisherigen Bereichszustände behalten ihre Bedeutung.
+Beide Wechsel werden im Systemprotokoll erfasst.
+
 ### Konfigurationsfehler erkennen
 
 Kann OpenHomeAlarm eine Konfiguration nicht übernehmen, zeigt der
@@ -178,6 +205,7 @@ Instanzstatus den betroffenen Bereich und einen passenden Korrekturhinweis:
 | 203 | Automatische Scharfschaltung | Bei aktivierten Zeitplänen Uhrzeit, Modus und mindestens einen Wochentag wählen. |
 | 204 | Alarmaktionen | Die Statusmeldung nennt die betroffene Alarmaktion, die fehlerhafte Einstellung und die konkrete Korrektur. Bei jeder aktivierten Zeile eine Aktion und mindestens eine Auslösekategorie wählen. Signalgeber benötigen **Boolean automatisch umkehren** oder eine **Eigene Rücksetzaktion**. |
 | 205 | Gespeicherter Laufzeitzustand | Das Debug-Protokoll der Instanz öffnen und dessen genaue Fehlermeldung prüfen. |
+| 206 | Externe Alarmereignisse | Quellen-ID nur einmal vergeben, einen aktiven Alarmbereich zuordnen und für jede aktive Quelle mindestens einen Scharfmodus freigeben. Die Statusmeldung nennt die fehlerhafte Quelle beziehungsweise Zeile. |
 
 Die Meldung bezieht sich auf den zuletzt übernommenen Stand. Deaktivierte
 Alarmaktionszeilen dürfen unvollständig bleiben; sobald eine Zeile aktiviert
@@ -253,7 +281,7 @@ vollständiges Ereignisskript beschreibt Kapitel
 Ein Symcon-Skript anlegen und folgenden Befehl verwenden:
 
 ```php
-OHA_ArmPartition(12345, 'garage', 'away', null);
+OHA_ArmPartition(12345, 'garage', 'away', null, null, false);
 ```
 
 - `12345` durch die Objekt-ID der OpenHomeAlarm-Instanz ersetzen.
@@ -263,14 +291,15 @@ OHA_ArmPartition(12345, 'garage', 'away', null);
   Verzögerung scharf; eine positive Zahl überschreibt die Verzögerung für
   diesen einzelnen Aufruf.
 - Der Befehl verändert keinen anderen Alarmbereich.
-- Ein optionaler fünfter Parameter wählt die Alarmierungsart: `true` für still,
-  `false` für normal und ohne Angabe die Bereichsvorgabe.
+- Der fünfte Parameter wählt die Alarmierungsart: `true` für still, `false` für
+  normal und `null` für die Bereichsvorgabe. Der sechste Parameter steuert die
+  einmalige automatische Sensorüberbrückung und ist ohne Überbrückung `false`.
 
 Für die Gesamtanlage verwenden Sie `main` beziehungsweise die bestehenden Befehle ohne Bereichs-ID:
 
 ```php
 // Alle aktiven Bereiche im Abwesend-Modus scharfschalten
-OHA_ArmAway(12345, null);
+OHA_ArmAway(12345, null, null, false);
 
 // Alle aktiven Bereiche unscharf schalten
 OHA_Disarm(12345);
@@ -287,7 +316,9 @@ OHA_ArmPartitions(
     12345,
     ['garage', 'schuppen'],
     'away',
-    null
+    null,
+    null,
+    false
 );
 
 // Vertrauenswürdige Automation: dieselben beiden Bereiche unscharf schalten
@@ -328,23 +359,26 @@ Deaktivierung auf genau diesen Bereich begrenzt. Die codefreie Funktion
 `OHA_DisarmPartitions()` ist ausschließlich für vertrauenswürdige eigene
 Automationen gedacht.
 
-Bei `OHA_ArmPartition()`, `OHA_ArmHome()`, `OHA_ArmAway()` und `OHA_ArmNight()`
-muss der Parameter für die Ausgangsverzögerung im von Symcon erzeugten
-`OHA_*`-Befehl immer angegeben werden. `null` verwendet die in der Instanz
-konfigurierte Ausgangsverzögerung, `0` schaltet ohne Verzögerung scharf und eine
-positive Zahl überschreibt die Verzögerung für diesen einzelnen Aufruf. Für den
-allgemeinen Befehl gilt entsprechend zum Beispiel `OHA_Arm(12345, 'away', null)`.
-Als optionaler Parameter kann bei allen Scharfbefehlen `true` (still)
-oder `false` (normal) übergeben werden, beispielsweise
-`OHA_ArmPartition(12345, 'garage', 'away', null, true)`. Ohne diesen Parameter
-verwendet jeder Bereich seine eigene Vorgabe **Standardmäßig stiller Alarm**.
-Bei einer Gesamtschaltung überschreibt ein ausdrücklich angegebener Wert die
-Vorgabe aller Bereiche nur für diesen Scharfschaltzyklus.
-Der danach folgende letzte Parameter aktiviert mit `true` für diesen Aufruf
-die automatische Überbrückung bereits ausgelöster, am Sensor einzeln
-freigegebener Kontakte. Beispiel für einen Symcon-Wochenplan:
+Symcon erzeugt für öffentliche Modulmethoden feste `OHA_*`-Funktionen und
+übernimmt deren PHP-Standardwerte nicht. Deshalb müssen bei allen
+Scharfschaltbefehlen sämtliche aufgeführten Parameter ausdrücklich übergeben
+werden. `null` als Verzögerung verwendet die in der Instanz konfigurierte
+Ausgangsverzögerung, `0` schaltet sofort und eine positive Zahl überschreibt die
+Verzögerung einmalig. Für den allgemeinen Befehl gilt beispielsweise
+`OHA_Arm(12345, 'away', null, null, false)`.
+
+Der Parameter `$Still` ist `true` für still, `false` für normal oder `null` für
+die Bereichsvorgabe. `$AktiveSensorenÜberbrücken` aktiviert mit `true` für
+diesen Aufruf die automatische Überbrückung bereits ausgelöster, am Sensor
+einzeln freigegebener Kontakte. Beispiel für einen Symcon-Wochenplan:
 `OHA_ArmPartition(12345, 'garage', 'night', null, null, true)`.
-Ohne diesen Parameter bleibt die Bereitschaftsprüfung unverändert streng.
+
+Für eine protokollierte Quelle wird der entsprechende Befehl mit dem Suffix
+`WithSource` verwendet, beispielsweise
+`OHA_ArmPartitionWithSource(12345, 'garage', 'night', null, null, true, 'Wochenplan Garage')`.
+Die Quelle darf höchstens 80 Zeichen lang sein und keine Steuerzeichen enthalten.
+Eine ungültige Quelle lehnt den vollständigen Scharfschaltauftrag ab, bevor sich
+ein Bereichszustand ändert.
 
 Vor dem Scharfschalten prüft OpenHomeAlarm alle vom konkreten Auftrag erfassten
 Bereiche. Bei `main` sind dies alle aktiven Bereiche, beim Mehrbereichsbefehl
@@ -364,7 +398,7 @@ $alarmInstanzID = 12345;
 
 if ((int) $_IPS['VALUE'] === 16) {
     // Karte eingesteckt: Abwesend ohne Ausgangsverzögerung scharfschalten
-    OHA_ArmAway($alarmInstanzID, 0);
+    OHA_ArmAway($alarmInstanzID, 0, null, false);
 } elseif ((int) $_IPS['VALUE'] === 0) {
     // Keine Karte: Gesamtanlage unscharf schalten
     OHA_Disarm($alarmInstanzID);
@@ -372,9 +406,10 @@ if ((int) $_IPS['VALUE'] === 16) {
 ```
 
 `12345` wieder durch die Objekt-ID der OpenHomeAlarm-Instanz ersetzen. Soll beim
-Einstecken der Karte die konfigurierte Ausgangsverzögerung laufen, im Aufruf
-`OHA_ArmAway($alarmInstanzID, null)` statt `0` verwenden. Die Werte `16` und `0`
-müssen zu den tatsächlichen Werten der verwendeten Variable passen.
+Einstecken der Karte die konfigurierte Ausgangsverzögerung laufen, im zweiten
+Parameter des Aufrufs `OHA_ArmAway($alarmInstanzID, null, null, false)` den Wert
+`null` anstelle von `0` verwenden. Die Werte `16` und `0` müssen zu den
+tatsächlichen Werten der verwendeten Variable passen.
 
 **4. Nur die Garage unscharf schalten**
 
@@ -462,14 +497,17 @@ oder deaktivierte Bereichs-ID wird durch den Fallback als `disarmed` behandelt.
 
 ## 6. Statusvariablen
 
-OpenHomeAlarm legt folgende schreibgeschützte Statusvariablen an:
+OpenHomeAlarm legt folgende schreibgeschützte Statusvariablen an. Die vier
+bereits vorhandenen Zustandsvariablen `Mode`, `State`, `DelayRemaining` und
+`DelaySource` beschreiben weiterhin die **Gesamtanlage (`main`)** und tragen im
+Objektbaum deshalb die sichtbare Bezeichnung **Gesamtanlage – …**:
 
 | Variable | Bedeutung | Initialwert |
 | --- | --- | --- |
-| `Mode` | Gewählter Scharfmodus: Kein Scharfmodus, Zuhause, Abwesend oder Nacht | Kein Scharfmodus |
-| `State` | Aktuelle Systemphase: Unscharf, Ausgangsverzögerung, Scharf, Eingangsverzögerung oder Alarm | Unscharf |
-| `DelayRemaining` | Verbleibende Sekunden einer laufenden Eingangs- oder Ausgangsverzögerung | 0 s |
-| `DelaySource` | Sensor, der die aktuelle Eingangsverzögerung gestartet hat; bei Ausgangsverzögerung leer | leer |
+| `Mode` / **Gesamtanlage – Modus** | Gewählter Scharfmodus der Gesamtanlage: Kein Scharfmodus, Zuhause, Abwesend oder Nacht | Kein Scharfmodus |
+| `State` / **Gesamtanlage – Status** | Aktuelle Systemphase der Gesamtanlage: Unscharf, Ausgangsverzögerung, Scharf, Eingangsverzögerung oder Alarm | Unscharf |
+| `DelayRemaining` / **Gesamtanlage – Verbleibende Verzögerung** | Verbleibende Sekunden einer laufenden Ein- oder Ausgangsverzögerung der Gesamtanlage | 0 s |
+| `DelaySource` / **Gesamtanlage – Quelle der Verzögerung** | Sensor, der die aktuelle Eingangsverzögerung der Gesamtanlage gestartet hat; bei Ausgangsverzögerung leer | leer |
 | `AlarmOutputActive` | Zeigt, ob der Alarmausgang innerhalb eines aktiven Alarms noch aktiv ist | Alarmausgang inaktiv |
 | `SignalGeneratorActive` | Zeigt, ob mindestens eine als Signalgeber markierte Alarmaktion erfolgreich gestartet wurde und getrennt gestoppt werden kann | Signalgeber inaktiv |
 | `ReadyToArm` | Konservative Gesamtbereitschaft über alle überwachten Sensoren | Bereit |
@@ -490,6 +528,34 @@ OpenHomeAlarm legt folgende schreibgeschützte Statusvariablen an:
 | `LastFaultTime` | Zeitpunkt der zuletzt neu aufgetretenen Störung im Format `TT.MM.JJJJ HH:MM:SS` | leer |
 
 Die Variablen verwenden native Symcon-Darstellungen. Bereits vorhandene Betriebszustände werden bei einem Modulupdate nicht auf die Initialwerte zurückgesetzt.
+
+Für jeden zusätzlich konfigurierten Alarmbereich legt das Modul direkt unter
+der Instanz ein eigenes flaches Variablenpaket an:
+
+- **_Bereichsname_ – Modus**
+- **_Bereichsname_ – Status**
+- **_Bereichsname_ – Verbleibende Verzögerung**
+- **_Bereichsname_ – Quelle der Verzögerung**
+
+Diese vier Variablen werden erst angelegt, nachdem der Zusatzbereich in der
+Instanzkonfiguration übernommen wurde. Sie zeigen dessen unabhängigen Zustand
+und Countdown auch dann korrekt an, wenn `main` unverändert unscharf bleibt.
+Die technischen Variablen-Idents werden stabil aus der Bereichs-ID gebildet.
+Wird nur der sichtbare Bereichsname geändert, bleiben deshalb Objekt-IDs,
+Idents, Skriptverknüpfungen und Visualisierungen erhalten; lediglich die
+sichtbaren Variablennamen werden angepasst.
+
+Wird ein Zusatzbereich aus der Konfiguration entfernt, löscht OpenHomeAlarm
+dessen Variablen **nicht automatisch**. Sie bleiben mit den neutralen Werten
+**Kein Scharfmodus**, **Unscharf**, `0 s` und leerer Quelle erhalten. Im
+Instanzformular erscheint danach der Abschnitt **Beibehaltene Statusvariablen
+entfernter Alarmbereiche**. Dort können die vier Variablen nach einer
+zusätzlichen Sicherheitsabfrage dauerhaft gelöscht werden. Vorher ist zu
+prüfen, ob Skripte, Links oder Visualisierungen diese Objekte noch verwenden.
+Wird dieselbe technische Bereichs-ID vor der Bereinigung erneut angelegt,
+verwendet das Modul die vorhandenen Variablen weiter. Eine Änderung der
+technischen Bereichs-ID gilt dagegen als Entfernen des alten und Anlegen eines
+neuen Bereichs.
 
 ## 7. Sensoren und Auslöser
 
@@ -549,7 +615,7 @@ Jeder konfigurierte Eintrag enthält folgende Daten:
 | `VariableID` | ID der verwendeten Symcon-Variable |
 | `SensorType` | Öffnungskontakt, Bewegungsmelder, Glasbruch-, Rauch- oder Wassermelder, Panikauslöser oder sonstiger Auslöser |
 | `TriggerCondition` | **Beim ausgewählten Wert auslösen** für die bisherige exakte Prüfung oder **Bei Abweichung vom Normalwert auslösen** für mehrwertige Zustandsvariablen |
-| `TriggerValue` | Rohwert des Auslöse- beziehungsweise Normalzustands; diskrete Zustände werden aus der Variablendarstellung bzw. vorhandenen Profil-Assoziationen übernommen |
+| `TriggerValue` | Rohwert des Auslöse- beziehungsweise Normalzustands |
 | `ArmHome` | Im Scharfmodus Zuhause relevant |
 | `ArmAway` | Im Scharfmodus Abwesend relevant |
 | `ArmNight` | Im Scharfmodus Nacht relevant |
@@ -559,7 +625,7 @@ Jeder konfigurierte Eintrag enthält folgende Daten:
 | `ExitDelay` | Kennzeichnet einen Sensor des Ausgangswegs ausschließlich für **Abwesend**; bei aktiver Ausgangsverzögerung darf er beim Start dieses Modus ausgelöst sein. Für **Zuhause** und **Nacht** bleibt er ein normaler Blocker. Bewegungsmelder dürfen bei **Abwesend** wegen ihres nachlaufenden Werts auch am Countdown-Ende aktiv sein |
 | `EntryDelay` | Startet bei Auslösung im scharfen Betrieb die konfigurierte Eingangsverzögerung statt unmittelbar den Alarmzustand |
 
-Beim Bearbeiten eines Eintrags liest OpenHomeAlarm die aktuelle Symcon-Variablendarstellung aus. Definierte Optionen einer Boolean- oder String-Wertanzeige, Aufzählungen sowie diskrete numerische Intervalle erscheinen immer als dieselbe Auswahlliste. Für ältere Variablen werden vorhandene Profil-Assoziationen ebenfalls übernommen. Nur wenn eine Variable keine diskreten Zustände bereitstellt, bleibt eine direkte Rohwerteingabe als Fallback sichtbar. Gespeichert wird weiterhin der Rohwert als String, damit das Sensor-Datenmodell stabil bleibt.
+Geben Sie beim Bearbeiten eines Eintrags immer den Rohwert ein, zum Beispiel `true` oder `false` für Boolean, `2` für Integer, `2.5` für Float oder `ALARM` für String. Unter dem Eingabefeld erscheint, soweit verfügbar, die passende Beschriftung der Symcon-Darstellung oder des Variablenprofils. Gespeichert wird der eingegebene Rohwert.
 
 Die Vorgabe **Beim ausgewählten Wert auslösen** erhält das bisherige Verhalten: Nur der gewählte Wert gilt als ausgelöst. **Bei Abweichung vom Normalwert auslösen** ist für Variablen mit mehreren unsicheren Zuständen vorgesehen. Wird beispielsweise bei einem Fenstergriff, einem Nuki-Türschloss oder einem SYR-SafeTech-Status der sichere Zustand als Normalwert gewählt, gilt jeder andere gültige Wert als ausgelöst. Das ist bewusst keine mathematische Prüfung wie „größer als 0“, weil Zustandsnummern keine geordneten Messwerte sein müssen. Gibt es bei einem Gerät mehrere gleichermaßen sichere Zustände, muss daraus weiterhin zunächst per Skript oder Logik eine eindeutige Boolean- oder Zustandsvariable gebildet werden.
 
@@ -578,6 +644,12 @@ Manuelle Sensorüberbrückungen können ausschließlich im Zustand **Unscharf** 
 24/7 aktive Sensoren sind von den Scharfmodi unabhängig. Sie lösen sowohl im Zustand **Unscharf** als auch während Ausgangsverzögerung, **Scharf** oder Eingangsverzögerung unmittelbar einen **normalen Alarm** aus. Dies gilt auch, wenn der zugeordnete Bereich still scharfgeschaltet wurde; ein laufender stiller Alarm wird dann zum normalen Alarm mit Signalgebern hochgestuft. Für solche Sensoren sind die Auswahlen Zuhause, Abwesend und Nacht sowie `AllowAutomaticBypass`, `AllowPassage`, `ExitDelay` und `EntryDelay` deaktiviert. Bereits gespeicherte Werte für diese Felder werden ignoriert. Ist ein 24/7-Sensor bei `ApplyChanges()` oder nach einem Symcon-Neustart bereits ausgelöst, wird dieser Zustand unmittelbar erkannt, sodass keine Überwachungslücke bis zur nächsten Variablenänderung entsteht. Typische Anwendungsfälle sind Rauch-, Wasser-, CO/CO₂- oder Panikauslöser; die Aktivierung bleibt jedoch bewusst eine explizite Benutzereinstellung.
 
 Beim Unscharfschalten werden laufende Eingangs- und Ausgangsverzögerungen immer beendet. Ist der Alarmausgang zu diesem Zeitpunkt noch aktiv, wird er zuerst zurückgesetzt. Die optionale **Einmalige Aktion nach vollständigem Unscharfschalten** wird anschließend genau einmal ausgeführt, sobald der letzte zuvor aktive Alarmbereich erfolgreich unscharf ist. Dabei ist unerheblich, ob zuvor eine Verzögerung, ein Scharfzustand oder ein Alarm aktiv war. Bleibt ein anderer Bereich aktiv, war die Anlage bereits vollständig unscharf oder wurde eine Scharfschaltung intern wegen fehlender Bereitschaft abgebrochen, bleibt die Aktion aus. Werden mehrere Bereiche gemeinsam oder über `main` deaktiviert, wird sie nicht pro Bereich vervielfacht. Die Timer für Eingangs- und Ausgangsverzögerung sowie die Alarmdauer verwenden persistierte Ablaufzeitpunkte und werden nach `ApplyChanges()` bzw. einem Symcon-Neustart mit der verbleibenden Zeit wiederhergestellt.
+
+Läuft in einem Bereich ein 24/7-Alarm ohne Scharfmodus, können nur 24/7-Sensoren
+mit aktivierter Option **Alarm bei erneuter Auslösung verlängern** den Alarm
+durch eine erneute Auslösung verlängern. Normale Sensoren fließen weiterhin
+in die Scharfschaltbereitschaft ein. Der 24/7-Sensor kann zum Normalwert
+zurückkehren, während der Alarm weiterläuft.
 
 Für eine einmalig gewählte Scharfschaltung darf ein bereits ausgelöster Sensor nur dann automatisch überbrückt werden, wenn am Sensor **Automatische Überbrückung erlauben** aktiviert wurde. Die Freigabe allein bewirkt nichts. Sobald ein so überbrückter Sensor seinen Normalzustand erreicht, wird er wieder überwacht und kann beim nächsten Auslösen Alarm geben. Nicht verfügbare Sensoren, 24/7-Sensoren und blockierende Störungen sind ausgeschlossen. Diese automatische Überbrückung bleibt über Neustarts erhalten, endet spätestens beim Unscharfschalten und wird in Status, Kachel, IPSView und Ereignisprotokoll sichtbar. Die bisherige manuelle Überbrückung bleibt dagegen bis zum Unscharfschalten bestehen. Hat ein Sensor während eines Symcon-Ausfalls geschlossen und wieder geöffnet, ist dieser Zwischenzustand nicht zuverlässig erkennbar; bei einem weiterhin ausgelösten Wert bleibt seine automatische Überbrückung deshalb bestehen.
 
@@ -635,6 +707,139 @@ Alarmgedächtnis folgen weiterhin den normalen OpenHomeAlarm-Regeln.
 Damit bleiben die Zuständigkeiten getrennt: Das vorgeschaltete Skript bewertet
 die hersteller- und installationsabhängigen Kamerameldungen. OpenHomeAlarm
 erhält erst das daraus abgeleitete, eindeutig bestätigte Alarmsignal.
+
+### Externe Alarmereignis-Schnittstelle
+
+Für eigenständige Überwachungssoftware wie Frigate oder Blue Iris steht
+zusätzlich eine herstellerneutrale, eingehende Alarmereignis-Schnittstelle zur
+Verfügung. Sie übernimmt keine Kameras, Bilder, Zonen oder Objekterkennung.
+Diese Bewertung verbleibt vollständig bei der angebundenen Software;
+OpenHomeAlarm erhält ausschließlich deren bereits bestätigtes Alarmereignis.
+
+Die Schnittstelle besitzt bewusst enge Rechte:
+
+- Sie kann weder einen Bereich scharf- oder unscharfschalten noch die
+  Konfiguration verändern.
+- Jede externe Quellen-ID muss im Instanzformular ausdrücklich freigegeben
+  und genau einem aktiven Alarmbereich zugeordnet werden.
+- Für jede Quelle wird festgelegt, ob sie bei **Zuhause**, **Abwesend** und/oder
+  **Nacht** wirken darf.
+- Ein Ereignis löst nur aus, wenn der zugeordnete Bereich bereits **Scharf**
+  ist oder sich in der **Eingangsverzögerung** befindet. Es startet keine
+  weitere Eingangsverzögerung, sondern wechselt unmittelbar in **Alarm**.
+- Im unscharfen Zustand oder in einem nicht freigegebenen Modus empfangene
+  Ereignisse werden verbraucht. Dieselbe Ereignis-ID kann deshalb nach einer
+  späteren Scharfschaltung nicht nachträglich auslösen.
+- Bereits verarbeitete Ereignis-IDs werden 24 Stunden persistent gespeichert.
+  Wiederholte Zustellung nach `ApplyChanges()` oder Neustart löst keine zweite
+  Alarmaktion aus.
+- Das Ereignis darf höchstens fünf Minuten alt und höchstens 60 Sekunden in
+  der Zukunft liegen. Dadurch können gepufferte alte Meldungen nicht später
+  unbemerkt Alarm auslösen.
+
+#### Einrichtung
+
+1. Öffnen Sie **Externe Alarmereignis-Schnittstelle** im Instanzformular.
+2. Legen Sie für jeden externen Melder eine stabile, eindeutige Quellen-ID an,
+   beispielsweise `frigate.front-door.person` oder
+   `blueiris.driveway.person`.
+3. Ordnen Sie genau einen Alarmbereich und die erlaubten Scharfmodi zu.
+4. Aktivieren Sie die Schnittstelle und übernehmen Sie die Konfiguration bei
+   vollständig unscharfer Anlage.
+5. Übernehmen Sie für einen HTTP-Absender den angezeigten WebHook-Pfad und den
+   vertraulichen Zugangsschlüssel. Der Schlüssel wird automatisch erzeugt,
+   nicht protokolliert und gehört nicht in Forenbeiträge oder Screenshots.
+6. Testen Sie zuerst bei unscharfem Bereich die sichere Ablehnung und danach
+   kontrolliert den Alarm im gewünschten Scharfmodus.
+
+Der Zugangsschlüssel kann im selben Abschnitt bewusst erneuert werden. Dies
+ist nur bei vollständig unscharfer Anlage möglich. Danach müssen alle
+HTTP-Anbindungen auf den neuen Schlüssel umgestellt werden. Der Schlüssel ist
+ein privates Laufzeitattribut und kein Bestandteil einer
+Konfigurationssicherung; nach einer Neuinstallation muss die externe Software
+gegebenenfalls neu verbunden werden.
+
+#### Ereignisformat Version 1
+
+Lokale Module, Skripte und HTTP-Absender verwenden dasselbe JSON-Dokument:
+
+```json
+{
+  "ApiVersion": 1,
+  "EventID": "0f97293e-19e4-4aa1-a0d4-588b8cfb0ea5",
+  "SourceID": "frigate.front-door.person",
+  "EventType": "alarm",
+  "OccurredAt": 1793290000
+}
+```
+
+| Feld | Vorgabe |
+| --- | --- |
+| `ApiVersion` | Für diesen Vertrag exakt `1`. |
+| `EventID` | Pro erkanntem Ereignis eindeutige Kennung mit 1 bis 128 Buchstaben, Ziffern, Punkten, Doppelpunkten, Unterstrichen oder Bindestrichen. Wiederholungsversuche verwenden dieselbe Kennung. |
+| `SourceID` | Exakte, zuvor in OpenHomeAlarm freigegebene Quellen-ID. |
+| `EventType` | Derzeit ausschließlich `alarm`. |
+| `OccurredAt` | Unix-Zeitstempel der Erkennung in Sekunden. |
+
+Zusätzliche Felder werden bei derselben API-Version ignoriert. Dadurch kann ein
+Anbieter eigene Metadaten mitführen, ohne dass OpenHomeAlarm sie auswertet oder
+speichert.
+
+Ein lokales Symcon-Modul oder Skript ruft die Funktion ohne HTTP und ohne
+Zugangsschlüssel auf; Quellenfreigabe, Bereichszustand, Modus und
+Wiederholungsschutz gelten trotzdem vollständig:
+
+```php
+$event = [
+    'ApiVersion' => 1,
+    'EventID'    => bin2hex(random_bytes(16)),
+    'SourceID'   => 'frigate.front-door.person',
+    'EventType'  => 'alarm',
+    'OccurredAt' => time()
+];
+
+$result = json_decode(
+    OHA_TriggerExternalAlarmEvent(
+        12345,
+        json_encode($event, JSON_THROW_ON_ERROR)
+    ),
+    true,
+    512,
+    JSON_THROW_ON_ERROR
+);
+```
+
+Externe Software sendet das Dokument per `POST` an den im Instanzformular
+angezeigten Pfad. `Content-Type` muss `application/json` sein. Der Schlüssel
+wird entweder im Header `X-OpenHomeAlarm-Token` oder als
+`Authorization: Bearer <Schlüssel>` übertragen. Bei Zugriff außerhalb eines
+vertrauenswürdigen lokalen Netzes ist ausschließlich eine verschlüsselte
+HTTPS- beziehungsweise Symcon-Connect-Verbindung zu verwenden.
+
+Die Antwort enthält `ApiVersion`, `Status`, `SourceID`, `PartitionID` und den
+resultierenden `State`. Wichtige Statuswerte sind:
+
+| Status | Bedeutung |
+| --- | --- |
+| `accepted` | Der zugeordnete Bereich ist in Alarm gewechselt. |
+| `duplicate` | Dieselbe Ereignis-ID wurde bereits verarbeitet; keine erneute Aktion. |
+| `already_in_alarm` | Der Bereich war bereits im Alarm; keine erneute Eskalation. |
+| `partition_not_armed` | Der Bereich überwachte zu diesem Zeitpunkt keine normalen Alarmquellen. |
+| `mode_not_allowed` | Die Quelle ist für den aktiven Scharfmodus nicht freigegeben. |
+| `source_disabled` | Die bekannte Quelle ist deaktiviert. |
+| `maintenance_paused` | Die Wartungspause ist aktiv oder wird gerade umgeschaltet. Das Ereignis bleibt ohne Wirkung. |
+| `event_before_resume` | Der Zeitstempel des Ereignisses liegt vor oder in der Sekunde des letzten Fortsetzens. Das Ereignis bleibt ohne Wirkung. |
+| `api_disabled` | Die gesamte Schnittstelle ist deaktiviert. |
+
+`OHA_GetExternalAlarmEventApi($InstanzID)` liefert die eigenständige
+Schnittstellenversion, den WebHook-Pfad und die freigegebenen Quellen ohne den
+vertraulichen Schlüssel. Die bestehende Bedienabfrage
+`OHA_GetControlState()` behält unabhängig davon `ApiVersion` 3. Bei beiden
+Verträgen wird die jeweilige `ApiVersion` nur bei einer inkompatiblen Änderung
+von Struktur oder Bedeutung erhöht. Rein additive, optionale Felder erhöhen
+die Version nicht; Clients sollen unbekannte Felder einer unterstützten
+Version ignorieren. Eine unbekannte höhere Version muss ein Client dagegen
+sicher ablehnen, bis er dafür geprüft wurde.
 
 ## 8. Temporäre Durchgangsfreigabe
 
@@ -882,6 +1087,34 @@ sind `waiting` für eine wartende und `triggered` für eine bereits begonnene
 Freigabe. Die interne Variablen-ID wird in diesem Bedienzustand nicht
 veröffentlicht.
 
+### Skript am Ende der Durchgangsfrist
+
+Im Instanzformular unter **Durchgangsfreigabe → Skript am Ende der
+Durchgangsfrist** kann ein Symcon-Skript ausgewählt werden. Lassen Sie das Feld
+leer, wenn keine Aktion gewünscht ist. Die Freigabe muss zu einem
+**Öffnungskontakt** gehören, der den Zustand der Tür meldet. Konfigurieren Sie
+die Auswertung so, dass der Kontakt nur bei geschlossener Tür im Normalzustand
+ist. Bei einer Nicht-Boolean-Variable muss für das Skript die Regel
+**Bei Abweichung vom Normalwert** mit „geschlossen“ als Normalwert gewählt sein.
+
+Beim Schließen wird die Tür sofort wieder überwacht. Das Skript startet
+frühestens zum ursprünglichen Fristende, sofern der Kontakt dann eindeutig
+geschlossen ist und alle beteiligten Bereiche weiterhin scharf sind. Es kann
+auch starten, wenn die freigegebene Tür bis dahin geschlossen blieb. Ein
+gemeinsamer Durchgang für mehrere Bereiche startet das Skript einmal je
+Türkontakt. Eine neue genehmigte Freigabe für dieselbe Tür kann den bisherigen
+Skripttermin ersetzen.
+
+Das Skript erhält `$_IPS['OHA_PASSAGE_SENSOR_ID']` mit der Symcon-Variablen-ID
+des Türkontakts und `$_IPS['OHA_PASSAGE_SENSOR_NAME']` mit seinem Anzeigenamen.
+Für die Zuordnung zum Schloss verwenden Sie die ID. Ein Verriegelungsskript
+prüft den Türkontakt unmittelbar vor dem Schlossbefehl erneut.
+
+Bei offenem oder unlesbarem Kontakt, Unscharfschalten oder Alarm im
+beteiligten Bereich entfällt der Skriptstart. Eine beim Wiederanlauf bereits
+verstrichene Skriptfrist wird nicht nachgeholt. Ist die ursprüngliche Frist
+beim Neustart noch gültig, bleibt der Termin erhalten.
+
 ### Direkter PHP-Aufruf ohne Hilfsvariable
 
 Eine bereits vertrauenswürdige Automation kann die Funktion auch direkt
@@ -907,7 +1140,7 @@ oder eine bereits laufende Durchgangsfreigabe.
 
 ## 9. Systemüberwachung
 
-Zusätzlich zu den eigentlichen Alarmsensoren können im Abschnitt **Systemüberwachung** unabhängige 24/7-Eingänge für **Manipulation**, **Batterie/Stromversorgung**, **Kommunikation**, **Gerätestörung** oder eine sonstige Störung angelegt werden. Jeder Eintrag verweist wie ein normaler Sensor auf eine Symcon-Variable. Als Regel kann entweder **Beim ausgewählten Wert auslösen** oder **Bei Abweichung vom Normalwert auslösen** gewählt werden. Der zugehörige Auslöse-/Normalwert wird aus der Variablendarstellung übernommen oder bei Bedarf als Rohwert eingegeben. Bestehende Einträge verwenden aus Kompatibilitätsgründen weiterhin die Auswertung beim ausgewählten Störwert.
+Zusätzlich zu den eigentlichen Alarmsensoren können im Abschnitt **Systemüberwachung** unabhängige 24/7-Eingänge für **Manipulation**, **Batterie/Stromversorgung**, **Kommunikation**, **Gerätestörung** oder eine sonstige Störung angelegt werden. Jeder Eintrag verweist wie ein normaler Sensor auf eine Symcon-Variable. Als Regel kann entweder **Beim ausgewählten Wert auslösen** oder **Bei Abweichung vom Normalwert auslösen** gewählt werden. Geben Sie den zugehörigen Auslöse- oder Normalwert als Rohwert ein. Falls Symcon eine Beschriftung für den Wert liefert, erscheint sie als Vorschau. Bestehende Einträge verwenden aus Kompatibilitätsgründen weiterhin die Auswertung beim ausgewählten Störwert.
 
 ### Störungseingang einrichten
 
@@ -919,7 +1152,9 @@ Alarmbereich, Störungstyp, Auswertungsregel, gemeinsamer Auslöse-/Normalwert s
 blockieren** und **Alarm sofort und 24/7 auslösen** gemeinsam festgelegt. Die
 Schaltfläche **Auswahl hinzufügen** steht in der Fußleiste direkt neben
 **Abbrechen** und schließt das Suchfenster nach erfolgreicher Übernahme. Die
-erzeugten Zeilen bleiben bis **Änderungen übernehmen** bearbeitbare Entwürfe.
+erzeugten Zeilen erhalten wie beim Sensorimport die Bezeichnung
+**Variablenname (Parentname)** und bleiben bis **Änderungen übernehmen**
+bearbeitbare Entwürfe.
 In der Übersicht wird dabei der frei vergebene Name des Alarmbereichs angezeigt;
 die technische Bereichs-ID bleibt weiterhin unverändert gespeichert und wird
 für Skripte und interne Zuordnungen verwendet.
@@ -1202,28 +1437,33 @@ Der Ausführungsstand einschließlich der ausgeführten Aktionen und ihrer gewä
 
 Beim tatsächlichen Eintritt in den Zustand **Alarm** speichert OpenHomeAlarm den auslösenden Sensor und den Alarmzeitpunkt. Bei einem Sensor mit Eingangsverzögerung wird dabei der Sensor gemerkt, der den Countdown gestartet hat; auch wenn dieser Sensor vor Ablauf der Verzögerung wieder in den Ruhezustand zurückkehrt, bleibt er die Alarmquelle. Ein Sensor ohne eingetragenen Namen wird ersatzweise über seinen aktuellen Symcon-Namen bezeichnet.
 
-Das Alarmgedächtnis bleibt beim Unscharfschalten erhalten. Dadurch ist nach der Rückkehr weiterhin nachvollziehbar, welcher Sensor den letzten Alarm ausgelöst hat. Jeder Bereich besitzt ein eigenes Gedächtnis; die bestehenden Instanzvariablen zeigen zusammengefasst den jüngsten Alarm. `OHA_ClearAlarmMemory($InstanzID)` quittiert das Gedächtnis von `main`. `OHA_ClearAlarmMemoryPartition($InstanzID, $BereichID)` quittiert gezielt einen Bereich. Während dessen Alarmzustand noch aktiv ist, wird die Quittierung abgelehnt.
+Das Alarmgedächtnis bleibt beim Unscharfschalten erhalten. Dadurch ist nach der Rückkehr weiterhin nachvollziehbar, welcher Sensor den letzten Alarm ausgelöst hat. Jeder Bereich besitzt intern ein eigenes Gedächtnis; die bestehenden Instanzvariablen zeigen zusammengefasst den jüngsten Alarm. `OHA_ClearAlarmMemory($InstanzID)` und `OHA_ClearAlarmMemoryPartition($InstanzID, 'main')` quittieren nach gemeinsamer Vorprüfung alle Bereichsgedächtnisse atomar. Solange noch ein Bereich alarmiert oder sein Alarmausgang aktiv ist, wird die Gesamtquittierung vollständig abgelehnt. `OHA_ClearAlarmMemoryPartition($InstanzID, $BereichID)` quittiert bei einer zusätzlichen Bereichs-ID weiterhin nur diesen Bereich.
 
 Quittieren Sie das Alarmgedächtnis erst, nachdem die Ursache geprüft wurde. Die
 Quittierung beendet keinen aktiven Alarm und schaltet keinen Bereich unscharf.
 
 ## 14. Ereignisprotokoll und Diagnose
 
-OpenHomeAlarm führt ein persistentes, auf die letzten 100 Einträge begrenztes Sicherheits-Ereignisprotokoll. Das Protokoll bleibt über `ApplyChanges()` und einen Symcon-Neustart erhalten und wird für die spätere Visualisierung strukturiert als JSON bereitgestellt. Der jeweils neueste Eintrag steht an erster Stelle. Kachel und IPSView zeigen davon die neuesten 20 Meldungen; die übrigen gespeicherten Einträge bleiben über API und Export verfügbar.
+OpenHomeAlarm führt ein persistentes, auf die letzten 200 Einträge begrenztes Sicherheits-Ereignisprotokoll. Das Protokoll bleibt über `ApplyChanges()` und einen Symcon-Neustart erhalten und wird für die spätere Visualisierung strukturiert als JSON bereitgestellt. Der jeweils neueste Eintrag steht an erster Stelle. Kachel und IPSView zeigen bis zu 200 Meldungen. In der Gesamtanlagenansicht `main` werden gleichartige Ereignisse desselben Zeitpunkts, derselben Quelle und unterschiedlicher Bereiche zu einer Meldung mit Bereichsanzahl zusammengefasst. Die Ansichten einzelner Bereiche, `OHA_GetEventHistory()` und sämtliche Exporte behalten jeden bereichsgenauen Rohdatensatz.
 
-Jeder Eintrag enthält `Time` als Unix-Zeitstempel, `Event` als maschinenlesbaren Ereignistyp, den zum Ereignis gehörenden `Mode` und `State`, die technische `PartitionID` sowie optional `Source`. Ältere gespeicherte Einträge ohne Bereichsangabe bleiben lesbar und erhalten eine leere `PartitionID`. Als Quelle werden bei Alarmen, Eingangsverzögerungen und Sensorüberbrückungen die betroffenen Sensornamen gespeichert; bei abgelehnten oder nach der Ausgangsverzögerung abgebrochenen Scharfschaltungen enthält `Source` die blockierenden Sensoren.
+Jeder Eintrag enthält `Time` als Unix-Zeitstempel, `Event` als maschinenlesbaren Ereignistyp, den zum Ereignis gehörenden `Mode` und `State`, die technische `PartitionID` sowie optional `Source` und `ClientName`. Ältere gespeicherte Einträge ohne Bereichs- oder Bediengeräteangabe bleiben lesbar und erhalten dafür leere Werte. Als Quelle werden bei Alarmen, Eingangsverzögerungen und Sensorüberbrückungen die betroffenen Sensornamen gespeichert. Eine an eine `OHA_Arm*WithSource()`-Funktion übergebene Quellenbezeichnung erscheint beim Start und erfolgreichen Abschluss der Scharfschaltung; bei einer Ausgangsverzögerung bleibt sie bereichsbezogen über `ApplyChanges()` und Neustarts erhalten. Wird die abschließende Scharfschaltung blockiert, nennt das Abbruchereignis weiterhin die blockierenden Sensoren und das danach erzeugte Unscharf-Ereignis die aufrufende Quelle. `ClientName` enthält bei einem unmittelbar durch die Kachel oder IPSView erzeugten Ereignis den auf diesem Bediengerät lokal vergebenen Namen. Beginnt die Aktion eine Ausgangsverzögerung, gilt dieselbe Zuordnung auch für deren abschließende Scharfschaltung oder den kontrollierten Abbruch. Andere spätere Timer-, Sensor- und Alarmereignisse übernehmen sie nicht.
 
 Protokolliert werden erfolgreiche und abgelehnte Scharfschaltungen, der Start einer Eingangs- oder Ausgangsverzögerung, Alarm, Rücksetzungen des Alarmausgangs, Unscharfschalten, temporäre Sensorüberbrückungen, Freigabe, Beginn, Abschluss und Ablauf eines Durchgangs, das Löschen des Alarmgedächtnisses, neu aufgetretene bzw. behobene Systemstörungen, erfolgreich ausgeführte Alarm-Eskalationsaktionen, versandte Symcon- beziehungsweise Pushover-Alarmbenachrichtigungen sowie abgewiesene Code-Eingaben und ausgelöste temporäre Code-Sperren. Bei einer Alarmaktion enthält `Source` den Namen der Eskalationsstufe und der Aktion; sind beide Namen identisch, wird der Name nur einmal gespeichert. Alarmaktionen und Alarmbenachrichtigungen werden einmal systemweit ausgeführt und deshalb mit einer leeren `PartitionID` protokolliert, statt sie fälschlich `main` zuzuordnen. Ein technischer Ausführungsfehler wird weiterhin im Debug-Protokoll gemeldet und nicht fälschlich als erfolgreich ausgeführt protokolliert. Weder der konfigurierte Unscharfschaltcode noch ein eingegebener Code werden im Ereignisprotokoll gespeichert.
 
-`OHA_GetEventHistory($InstanzID)` liefert das Protokoll als JSON. `OHA_ExportEventHistory()` exportiert es als JSON oder CSV und kann den Zeitraum sowie den Ereignistyp filtern. Im Instanzformular steht unter **Exporte und Konfigurationssicherung** der Download des vollständig gespeicherten Bestands als JSON oder CSV bereit. Kachel und IPSView zeigen das Protokoll nur an und enthalten bewusst keine Exportfunktionen. Die Datei wird von der Verwaltungskonsole als Download gespeichert; OpenHomeAlarm legt keine eigene Protokolldatei auf dem Symcon-Server an. Mit `OHA_ClearEventHistory($InstanzID)` kann das Protokoll gezielt geleert werden. Das Ereignisprotokoll ist ein Bedien- und Diagnoseprotokoll und kein manipulationssicheres Audit-Log.
+`OHA_GetEventHistory($InstanzID)` liefert das Protokoll als JSON. `OHA_ExportEventHistory()` exportiert es als JSON oder CSV und kann den Zeitraum sowie den Ereignistyp filtern. Der additive Bediengerätename ist im JSON enthalten; das bestehende CSV-Schema `Time,Event,Mode,State,Source,PartitionID` bleibt aus Kompatibilitätsgründen unverändert. Im Instanzformular steht unter **Exporte und Konfigurationssicherung** der Download des vollständig gespeicherten Bestands als JSON oder CSV bereit. Kachel und IPSView zeigen das Protokoll nur an und enthalten bewusst keine Exportfunktionen. Die Datei wird von der Verwaltungskonsole als Download gespeichert; OpenHomeAlarm legt keine eigene Protokolldatei auf dem Symcon-Server an. Mit `OHA_ClearEventHistory($InstanzID)` kann das Protokoll gezielt geleert werden. Das Ereignisprotokoll ist ein Bedien- und Diagnoseprotokoll und kein manipulationssicheres Audit-Log.
 
-Die kompakten Statuskarten stehen unmittelbar über dem Systemprotokoll. Die
-neuesten 20 Ereignisse aller Alarmbereiche werden unabhängig vom aktuell für die
-Bedienung ausgewählten Bereich zuerst angezeigt. Bereichsbezogene Einträge
-nennen den konfigurierten Bereichsnamen einschließlich des Hauptbereichs;
-systemweit ausgeführte Alarmaktionen und Benachrichtigungen sind mit
-**System** gekennzeichnet. Der vollständige gespeicherte Bestand kann im
-Instanzformular heruntergeladen werden.
+Die kompakten Statuskarten stehen unmittelbar über dem Systemprotokoll. Bei
+`main` zeigt es die neuesten 20 Ereignisse der gesamten Anlage. Ist ein
+zusätzlicher Alarmbereich ausgewählt, werden nur dessen neueste Ereignisse
+angezeigt. Bereichsbezogene Einträge nennen den konfigurierten Bereichsnamen;
+systemweit ausgeführte Alarmaktionen und Benachrichtigungen sind in der
+Gesamtansicht mit **System** gekennzeichnet. Eine vorhandene Zuordnung, etwa der
+Name eines benutzerbezogenen Unscharfschaltcodes oder eine an die
+Scharfschaltfunktionen beziehungsweise `OHA_DisarmWithSource()` übergebene Bezeichnung, erscheint ausdrücklich als
+**Quelle**. Ein bei der auslösenden Kachel- oder IPSView-Bedienung mitgesendeter
+lokaler Gerätename erscheint davon getrennt als **Bediengerät**. Ein Aufruf im bereits vollständig unscharfen Zustand erzeugt kein
+zusätzliches Unscharfschalt-Ereignis. Der vollständige gespeicherte Bestand kann
+im Instanzformular heruntergeladen werden.
 
 ![Statuskarten und Sicherheits-Ereignisprotokoll in der Kachel](../docs/images/openhomealarm-tile-history.png)
 
@@ -1258,6 +1498,25 @@ und keinen eigenen Backupordner.
 
 OpenHomeAlarm besitzt eine eigene responsive Objektdarstellung über das native **Symcon HTML-SDK**. Das Dashboard ist zustandsorientiert aufgebaut: **Unscharf**, **Scharf**, **Eingangs- oder Ausgangsverzögerung** und **Alarm** werden als zentraler Hauptzustand dargestellt. Countdown, Alarmgedächtnis, aktive Systemstörungen, temporär überbrückte Sensoren und eine laufende Durchgangsfreigabe erscheinen nur dann als zusätzliche Hinweise, wenn sie tatsächlich relevant sind. Dadurch bleibt die Normalansicht kompakt und die jeweils wichtigste Information steht im Vordergrund. Farben, Oberflächen, Abstände und Fokusdarstellung stammen aus dem gemeinsamen `VisualizationThemeConfigurationHelper`; standardmäßig folgt die Kachel den nativen Symcon-Farben einschließlich Light-/Dark-Umschaltung. Im Konfigurationsabschnitt **Symcon-Kachel** können Text-, Überschriften-, Hintergrund-, Akzent- und Statusfarben optional überschrieben werden. Nur tatsächlich vom Standard abweichende Farben werden fest vorgegeben; alle unveränderten Rollen passen sich weiterhin dem nativen Symcon-Schema an.
 
+Unter **Ansicht → Sichtbare Bedienelemente** können Systemprotokoll,
+Systemdiagnose, Auswahl der Alarmierungsart und automatische Überbrückung
+instanzweit gemeinsam für Kachel und IPSView ein- oder ausgeblendet werden.
+Wird die Alarmierungsart ausgeblendet, gilt beim Scharfschalten die konfigurierte
+Vorgabe des jeweiligen Bereichs. Wird die automatische Überbrückung
+ausgeblendet, bleibt die Bedienung strikt; ein ausgelöster Sensor wird dadurch
+nicht unsichtbar überbrückt. Die Einstellung ist bewusst nicht benutzerbezogen,
+weil beide Ausgaben dieselbe Instanzkonfiguration verwenden.
+
+Die Konfigurationsabschnitte **Kachel-Ansicht** und **IPSView** enthalten jeweils
+eine einklappbare, nummerierte OpenHomeAlarm-Beispielgrafik. Die Legende darunter
+verwendet exakt dieselben Feldnamen wie der jeweilige Farbdesigner und erklärt,
+welcher Teil des Alarm-Dashboards durch das Feld beeinflusst wird. Die Abbildungen
+sind schematisch und keine Live-Vorschau ungespeicherter Änderungen. Hellfarben,
+Kontraste, Transparenzen und Verläufe werden teilweise aus den Grundfarben
+abgeleitet. Das gemeinsame Feld **Information** beziehungsweise
+**Informationsfarbe** ist für zukünftige semantische Hinweise reserviert und
+steuert in OpenHomeAlarm derzeit kein eigenes sichtbares Element.
+
 Im unscharfen Grundzustand folgen auf den Sicherheitsstatus die Auswahl der
 Alarmbereiche und die Scharfmodi. Der Außenrahmen markiert den angezeigten
 Bereich, der Haken das Ziel der nächsten gemeinsamen Scharfschaltung. Nicht
@@ -1276,6 +1535,33 @@ Bedienflächen:
 - Ein Klick auf den **Auswahlkreis rechts im Bereichsbutton** nimmt den Bereich
   in die nächste Scharfschaltung auf oder entfernt ihn daraus. Ein sichtbarer
   **Haken** kennzeichnet jeden gemeinsam zu schaltenden Bereich.
+
+Der zuletzt angezeigte Alarmbereich wird ausschließlich lokal auf dem jeweiligen
+Client und getrennt je OpenHomeAlarm-Instanz gespeichert. Beim nächsten Öffnen
+wird dieser Bereich wieder angezeigt, sofern er weiterhin vorhanden und aktiv
+ist; andernfalls fällt die Ansicht auf `main` zurück. Die Auswahl auf einem
+Smartphone verändert damit nicht die Anzeige eines anderen Geräts.
+Unscharfschaltcodes und vollständige Bedienzustände werden nicht im
+Browserspeicher abgelegt. Die IPSView-App lädt das Dashboard von der stabilen,
+instanzbezogenen und token-geschützten OpenHomeAlarm-WebHook-Adresse. So kann
+die App die lokale Auswahl nach einem Seitenwechsel oder Neustart wieder lesen.
+
+In der Kachel öffnet das **Zahnrad oben rechts neben Aktualisieren** die
+Einstellung des Bediengeräts. In IPSView erscheint dafür im Sicherheitsstatus
+die beschriftete Schaltfläche **Bediengerät**. Darüber kann der jeweilige Client
+beispielsweise als `Tablet Flur` benannt werden. Der Name wird wie die
+Bereichsauswahl nur lokal, getrennt je OpenHomeAlarm-Instanz und ohne zentrale
+Geräteliste gespeichert. Normale Seitenwechsel und App-Neustarts behalten ihn;
+nach dem Löschen der lokalen Browser-, App- oder WebView-Daten muss er erneut
+eingegeben werden. Ein leeres Feld entfernt den Namen. Bei einer Bedienaktion
+sendet die jeweilige Visualisierung den Namen mit, damit die dadurch erzeugten
+Einträge im Systemprotokoll das **Bediengerät** nennen können. Bei einer
+Ausgangsverzögerung speichert OpenHomeAlarm die Zuordnung bereichsbezogen nur
+bis zur abschließenden Scharfschaltung oder zum Abbruch; dadurch bleibt sie auch
+über `ApplyChanges()` oder einen Symcon-Neustart erhalten und wird anschließend
+sofort entfernt. Der Name ist eine frei gewählte Zuordnungshilfe, keine
+verlässliche Geräte-ID und ausdrücklich keine Berechtigung. Codeschutz,
+HTML-SDK-Aktionsweg und WebHook-Token gelten unverändert.
 
 Auf schmalen Darstellungen brechen die Bereichsbuttons in Kachel und IPSView
 automatisch auf mehrere Zeilen um. Der umgebende Alarmbereichsrahmen wächst
@@ -1328,6 +1614,18 @@ Kritisch. Das konkrete Farberscheinungsbild kann sich durch Hell-/Dunkelmodus,
 IPSView-Stil oder eigene Farbvorgaben ändern. Symbol und fachliche Bedeutung
 bleiben dabei unverändert.
 
+Während bei `main` beziehungsweise beim gerade angezeigten Bereich der große
+Countdown im Sicherheitsstatus sichtbar bleibt, kennzeichnet jeder weitere
+Bereich mit laufender Ein- oder Ausgangsverzögerung seinen Bereichsbutton
+zusätzlich durch ein gelbes Lauflicht und eine kleine Restzeitanzeige. Dadurch
+bleiben auch mehrere parallel laufende Bereichs-Countdowns gleichzeitig
+erkennbar. Das Lauflicht zeigt bewusst nur an, dass eine Verzögerung aktiv ist;
+die Zahl im Button nennt die verbleibenden Sekunden. Bei einer systemseitig
+aktivierten Reduzierung von Bewegungen wird statt der Animation ein statischer
+gelber Rahmen dargestellt. Frist und Zustandswechsel bleiben ausschließlich
+unter Kontrolle des Moduls; Kachel und IPSView berechnen nur die sichtbare
+Sekundenanzeige lokal weiter.
+
 Im Alarmzustand werden Bereichsbutton, Glocke, Schrift und Rand mit der
 kritischen Farbrolle dargestellt. Das Glockensymbol pulsiert, damit der Alarm
 nicht ausschließlich über die Farbe erkennbar ist. Die Auswahlkreise für einen
@@ -1368,7 +1666,7 @@ Bewegungssensor, der mehreren Bereichen zugeordnet ist, wird daher nur einmal
 genannt. Intern prüft OpenHomeAlarm ihn weiterhin für jeden betroffenen
 Bereich; die Zusammenfassung verändert keine Sicherheitsentscheidung.
 
-Direkt unter dem zentralen Sicherheitsstatus stehen **Zuhause**, **Abwesend** und **Nacht** als vollständige Modus-Schaltflächen. Im unscharfen Zustand lassen sich bereite Modi über die gesamte Schaltfläche aktivieren; während eines laufenden Scharfzustands bleiben sie als deutlich hervorgehobene Statusanzeige sichtbar und folgen der vom Backend veröffentlichten Bedienfreigabe. Offene oder nicht verfügbare Sensoren können – sofern zulässig – direkt einmalig überbrückt werden. Bestehende Überbrückungen lassen sich einzeln oder gemeinsam aufheben. Ein gespeichertes Alarmgedächtnis kann quittiert und ein aktiver Alarmausgang ohne Unscharfschaltung gestoppt werden. Die letzten sechs Einträge des persistenten Sicherheitsprotokolls werden als kompakte Ereignisliste angezeigt. Ereignisse zusätzlicher Alarmbereiche beginnen mit deren benutzerdefiniertem Namen, beispielsweise **Obergeschoss: Anlage scharfgeschaltet**. Nach jeder Kachelaktion wird der fertige Bedienzustand erneut veröffentlicht, damit auch ein protokollierter, aber zustandsneutral abgewiesener Schaltversuch unmittelbar sichtbar wird.
+Direkt unter dem zentralen Sicherheitsstatus stehen **Zuhause**, **Abwesend** und **Nacht** als vollständige Modus-Schaltflächen. Im unscharfen Zustand lassen sich bereite Modi über die gesamte Schaltfläche aktivieren; während eines laufenden Scharfzustands bleiben sie als deutlich hervorgehobene Statusanzeige sichtbar und folgen der vom Backend veröffentlichten Bedienfreigabe. Offene oder nicht verfügbare Sensoren können – sofern zulässig – direkt einmalig überbrückt werden. Bestehende Überbrückungen lassen sich einzeln oder gemeinsam aufheben. Ein gespeichertes Alarmgedächtnis kann quittiert und ein aktiver Alarmausgang ohne Unscharfschaltung gestoppt werden. Bis zu 200 Einträge des persistenten Sicherheitsprotokolls werden als kompakte Ereignisliste angezeigt. `main` fasst gleichartige Mehrbereichsereignisse zu einer Gesamtanlagenmeldung zusammen; Ereignisse eines ausgewählten Zusatzbereichs bleiben einzeln und beginnen mit dessen benutzerdefiniertem Namen, beispielsweise **Obergeschoss: Anlage scharfgeschaltet**. Nach jeder Kachelaktion wird der fertige Bedienzustand erneut veröffentlicht, damit auch ein protokollierter, aber zustandsneutral abgewiesener Schaltversuch unmittelbar sichtbar wird. Der optional lokal vergebene Bediengerätename wird in einem versionierten internen Transportumschlag gemeinsam mit dem bisherigen Aktionswert über die HTML-SDK-`requestAction()`-Brücke übertragen. Das Modul entfernt ausschließlich diesen eigenen Umschlag vor der unveränderten fachlichen Aktionsauswertung; ältere oder direkt gesendete Rohwerte bleiben kompatibel.
 
 Unter **Ansicht → Darstellung der Scharfmodi** können die sichtbaren Namen von
 **Zuhause**, **Abwesend** und **Nacht** gemeinsam für Kachel und IPSView geändert
@@ -1396,21 +1694,44 @@ Sind Sensorverwaltung, Systemprotokoll und Systemdiagnose gleichzeitig sichtbar,
 
 Zusätzlich kann im Konfigurationsabschnitt **IPSView** eine eigenständige WebContent-Variable **IPSView-Alarmanlage** aktiviert werden. Die optionale Ausgabe wird zentral durch den `IPSViewHTMLPageHelper` verwaltet. Sie verwendet dieselbe HTML-, CSS- und JavaScript-Oberfläche wie die native Kachel und ist vollständig bedienbar: Scharfmodi, Deaktivierung mit Code, Sensorüberbrückungen, Alarmgedächtnis und Rücksetzung des Alarmausgangs stehen auch in IPSView zur Verfügung. In IPSView muss die Variable in einer **HTML-Box** mit dem Renderer **Browser des Clients** dargestellt werden, da nur dieser Renderer JavaScript unterstützt.
 
+Die HTML-Box bettet das Dashboard von einer authentifizierten WebHook-Adresse
+derselben OpenHomeAlarm-Instanz ein. Dadurch besitzt die Anwendung in IPSView
+eine stabile HTTP-Herkunft und kann ausschließlich die zuletzt angezeigte Area
+clientlokal speichern. Direkte GET-Aufrufe ohne den instanzbezogenen Token und
+alle nicht freigegebenen WebHook-Methoden werden abgewiesen. Da IPSView und die
+Symcon-Vorschau WebContent als isoliertes Dokument ausführen können, ermittelt
+der Loader die tatsächliche Symcon-HTTP-Herkunft vor dem Laden. Kann diese
+Herkunft nicht bestimmt werden, erscheint eine konkrete Fehlermeldung statt
+einer leeren Fläche. Ein eigenständiges Loader-Dokument mit `data:`- oder
+`about:`-Adresse öffnet die Dashboard-Adresse direkt. In einem HTTP-Dokument
+lädt nur der innere Rahmen das Dashboard. Es füllt die verfügbare Höhe der
+HTML-Box. Ohne vorgegebene Containerhöhe erhält die Einbettung eine lesbare
+Standardhöhe. Das über den WebHook ausgelieferte Dashboard lädt seine HTML-,
+CSS- und JavaScript-Dateien über den festen Modulpfad, weil Symcon
+WebHook-Aufrufe mit einem synthetischen PHP-Dateipfad ausführt.
+
 Das klassische WebFront ist keine unterstützte Bedienoberfläche des Moduls.
 Unterstützt und gemeinsam gepflegt werden ausschließlich die native
 HTML-SDK-Kachel und die IPSView-WebContent-Seite. Individuelle klassische
 WebFront-Seiten können die dokumentierten `OHA_*`-Funktionen verwenden, müssen
 aber vom Anwender selbst gestaltet und gepflegt werden.
 
-Wird die IPSView-Ausgabe deaktiviert, bleibt eine bereits angelegte Variable zunächst mit ihrer Objekt-ID, ihrem Inhalt und bestehenden Verknüpfungen erhalten; sie wird lediglich nicht mehr aktualisiert. Im Konfigurationsformular kann der Nutzer anschließend selbst entscheiden, ob sie weiter bestehen bleiben oder nach ausdrücklicher Bestätigung gelöscht werden soll. Bei einer erneuten Aktivierung wird eine vorhandene Variable wiederverwendet.
+Wer die Ausgabe nicht nutzt, entfernt unter **Ansicht → IPSView** den Haken
+bei **IPSView-HTML-Ausgabe bereitstellen** und übernimmt die Änderungen. Der
+WebHook für IPSView ist dann inaktiv und das von OpenHomeAlarm erzeugte
+Loader-HTML wird aus der WebContent-Variable entfernt. Objekt-ID und
+Verknüpfungen bleiben erhalten. Alarmüberwachung und native Symcon-Kachel
+bleiben in Betrieb. Bei erneuter Aktivierung füllt das Modul dieselbe Variable
+wieder. Eine Löschung der Variable ist nur nach ausdrücklicher Bestätigung
+im Instanzformular möglich.
 
 Für die Darstellung stehen gemeinsame Stilquellen zur Verfügung: **Benutzerdefinierter Stil**, **IPSView-Standardstil**, **Helle Vorgabe**, **Dunkle Vorgabe**, ein validiertes **Style Profile V1** sowie die zentralen Vorgaben **Hell**, **Dunkel**, **Warm**, **Kühl**, **Erdig**, **Wasser** und **Sonnig**. Beim IPSView-Standardstil wird ein in Symcon hinterlegtes `.ipsView`-Medienobjekt ausgewählt; der Helper übernimmt daraus ausschließlich freigegebene globale Stylewerte. Style Profile V1 lädt eine vollständige validierte Gestaltung aus einem Medienobjekt. Änderungen an ausgewählten Medienobjekten aktualisieren die HTML-Seite automatisch. Der benutzerdefinierte Stil erlaubt dieselben universellen Einstellungen für View-, Seiten-, Label-, Bedienelement- und Popupflächen, normale/aktive/inaktive Texte, Icons, Rahmen, Linien, Akzent-, Informations-, positive, warnende und kritische Zustände sowie Typografie, Schatten, Deckkraft und Verlaufsstärke. Zusätzlich enthält die gemeinsame Bearbeitungsmaske einen eingeklappten Expertenbereich für die gruppierten nativen IPSView-Farben. Einzelne native Werte werden erst nach Aktivierung der jeweiligen Überschreibung wirksam und erben andernfalls weiterhin ihre semantische Grundfarbe. OpenHomeAlarm ordnet seine fachlichen Zustände nur noch diesen gemeinsamen Stilrollen zu und definiert keine eigene IPSView-Farbpalette mehr. Der View-Hintergrund bildet die vollständige HTML-Box, der Seitenhintergrund die Informationskarten und Inhaltsbereiche; normale, aktive und inaktive Bedienelemente verwenden ausschließlich die zugehörigen Bedienelementflächen. Primärtext wird ausschließlich für normalen Inhalt und Werte verwendet. Eyebrows, Abschnittskennzeichnungen und Feldnamen nutzen die Label-Schrift, Beschreibungen die sekundäre Schrift, zurückhaltende Hinweise die Faint-Schrift und neutrale Symbole die Iconfarbe. Die aktive beziehungsweise inaktive Schrift wird auch auf den sichtbaren Text des jeweiligen Bedienelements angewendet. Dadurch führt dieselbe Farbeinstellung in allen Modulen zur gleichen semantischen Änderung.
 
-Da IPSView keine HTML-SDK-`requestAction()`-Brücke bereitstellt, kommuniziert die Seite über einen instanzbezogenen Symcon-WebHook. Das Modul erzeugt dafür ein zufälliges, persistentes Zugriffstoken und akzeptiert ausschließlich die fest freigegebenen Visualisierungsaktionen per POST. Der Deaktivierungscode wird nur im Request-Body übertragen, weder in einer URL noch in einer Symcon-Variable gespeichert und nicht protokolliert. Der aktuelle Zustand wird zyklisch vom Modul gelesen; während Eingangs- und Ausgangsverzögerungen sowie Code-Sperren erfolgt die Aktualisierung häufiger. Für einen Zugriff außerhalb des eigenen Netzes sollte ausschließlich eine verschlüsselte HTTPS-/Connect-Verbindung verwendet werden.
+Da IPSView keine HTML-SDK-`requestAction()`-Brücke bereitstellt, kommuniziert die Seite über einen instanzbezogenen Symcon-WebHook. Das Modul erzeugt dafür ein zufälliges, persistentes Zugriffstoken und akzeptiert ausschließlich die fest freigegebenen Visualisierungsaktionen per POST. Der Deaktivierungscode wird nur im Request-Body übertragen, weder in einer URL noch in einer Symcon-Variable gespeichert und nicht protokolliert. Der optionale Bediengerätename wird als selbst angegebene Zuordnungsinformation mitgesendet, aber niemals als Authentifizierung ausgewertet. Der aktuelle Zustand wird zyklisch vom Modul gelesen; während Eingangs- und Ausgangsverzögerungen sowie Code-Sperren erfolgt die Aktualisierung häufiger. Für einen Zugriff außerhalb des eigenen Netzes sollte ausschließlich eine verschlüsselte HTTPS-/Connect-Verbindung verwendet werden.
 
 Statusquelle bleibt unverändert die öffentliche Bedien-API: `OHA_GetControlState($InstanzID)` liefert einen versionierten JSON-Snapshot mit Modus, Zustand, verfügbaren Bedienmöglichkeiten, Code-Sperrstatus, Scharfschaltbereitschaft, strukturierten Blockierern samt Variablen-ID, temporären Überbrückungen, Durchgangsfreigabe, Verzögerungsstatus einschließlich der Unix-Frist `Delay.Deadline`, Alarmgedächtnis und Systemstörungen. `Configuration.Valid` kennzeichnet eine auswertbare Sensor- und Störungskonfiguration; bei `false` nennt `Configuration.Message` die Korrektur und sämtliche Scharfschaltfreigaben bleiben gesperrt. `ModePresentation` enthält die ausschließlich sichtbaren Modusbezeichnungen und die Kartenfreigabe. Die Visualisierung bildet keine Alarmregeln nach.
 
-Die partitions- und durchgangsfähige Struktur verwendet `ApiVersion` 3. `DefaultPartition` enthält immer `main`; `Partitions` ist nach den Bereichs-IDs indiziert. Maschinenlesbare Modusnamen sind `none`, `home`, `away`, `night`; Zustandsnamen sind `disarmed`, `exit_delay`, `armed`, `entry_delay` und `alarm`.
+Die partitions- und durchgangsfähige Struktur verwendet `ApiVersion` 3. `DefaultPartition` enthält immer `main`; `Partitions` ist nach den Bereichs-IDs indiziert. Maschinenlesbare Modusnamen sind `none`, `home`, `away`, `night`; Zustandsnamen sind `disarmed`, `exit_delay`, `armed`, `entry_delay` und `alarm`. `RecentEvents` enthält weiterhin die bereichsgenaue Rohhistorie. Die additive, ausschließlich für die Gesamtanlagenanzeige bestimmte Liste `RecentEventsSummary` fasst gleichartige Ereignisse desselben Zeitpunkts und unterschiedlicher Bereiche zusammen; `PartitionIDs` und `PartitionCount` nennen den Umfang der sichtbaren Zusammenfassung. Diese kompatible Erweiterung ändert `ApiVersion` nicht.
 
 ## 17. PHP-Befehlsreferenz
 
@@ -1427,7 +1748,7 @@ müssen durch die IDs der eigenen Installation ersetzt werden.
 | `$BereichIDs` | Liste technischer Bereichs-IDs, beispielsweise `['garage', 'schuppen']`; `main` hat je nach dokumentiertem Befehl die Bedeutung Gesamtanlage oder ausdrücklich genannter Hauptbereich |
 | `$VariableID` | Objekt-ID der als Sensor konfigurierten Symcon-Variable, beispielsweise `23456` |
 | `$Quelle` | Kurze, verständliche Bezeichnung einer bereits extern geprüften Berechtigung, beispielsweise `Zutrittskontrolle Haustür` |
-| `$Frist` | Dauer einer temporären Durchgangsfreigabe in Sekunden; zulässig sind `1` bis `3600`, Standardwert ist `60` |
+| `$Frist` | Dauer einer temporären Durchgangsfreigabe in Sekunden; zulässig sind `1` bis `3600`. Für eine Minute wird ausdrücklich `60` übergeben. |
 | `$Modus` | `home`, `away` oder `night` |
 | `$Verzögerung` | `null` verwendet die konfigurierte Ausgangsverzögerung, `0` schaltet sofort, ein positiver Wert überschreibt sie einmalig |
 | `$Still` | `null` verwendet die Bereichsvorgabe, `true` schaltet still, `false` normal |
@@ -1438,21 +1759,32 @@ erfolgreich ausgeführt wurde. `false` bedeutet eine sichere Ablehnung, etwa
 wegen eines falschen Zustands, ungültiger Parameter, fehlender Bereitschaft
 oder eines falschen Codes.
 
+Wichtig: Symcon stellt öffentliche Modulmethoden als feste `OHA_*`-Funktionen
+bereit. PHP-Standardwerte der Modulmethoden machen deren Parameter im
+erzeugten Wrapper nicht optional. Deshalb müssen immer alle in den folgenden
+Signaturen aufgeführten Parameter übergeben werden. `null`, `false`, `0` oder
+ein leerer Filter werden ausdrücklich dort eingesetzt, wo die jeweilige
+Standardwirkung gewünscht ist.
+
 ### Status, Diagnose und Sicherung
 
 | PHP-Befehl | Rückgabe | Bedeutung |
 | --- | --- | --- |
 | `OHA_GetControlState($InstanzID)` | `string` | Liefert den versionierten Bedienzustand als JSON. `Partitions[$BereichID]` enthält Modus, Zustand, Bereitschaft, Verzögerungen, Alarm, Überbrückungen und Durchgangsfreigabe jedes aktiven Bereichs. |
 | `OHA_GetPartitions($InstanzID)` | `string` | Liefert die konfigurierten Bereichsmetadaten als JSON. |
+| `OHA_GetExternalAlarmEventApi($InstanzID)` | `string` | Liefert Version, Aktivierungszustand, WebHook-Pfad und freigegebene Quellen der externen Alarmereignis-Schnittstelle als JSON. Der vertrauliche Zugangsschlüssel wird nicht ausgegeben. |
+| `OHA_TriggerExternalAlarmEvent($InstanzID, $EreignisJSON)` | `string` | Verarbeitet ein bestätigtes externes Alarmereignis nach denselben Quellen-, Bereichs-, Modus-, Zeit- und Wiederholungsregeln wie der HTTP-WebHook. Nur für vertrauenswürdige lokale Module und Skripte. |
+| `OHA_RotateExternalAlarmEventToken($InstanzID)` | `string` | Erzeugt bei vollständig unscharfer Anlage einen neuen vertraulichen WebHook-Schlüssel. Vorhandene HTTP-Anbindungen müssen anschließend aktualisiert werden. |
 | `OHA_GetDiagnostics($InstanzID)` | `string` | Liefert einen lesenden Diagnose-Snapshot aller Sensoren und Störungseingänge als JSON. |
-| `OHA_ExportDiagnostics($InstanzID, $Format = 'json')` | `string` | Exportiert die Diagnose als `json` oder `csv`; andere Formate werden abgewiesen. |
+| `OHA_ExportDiagnostics($InstanzID, $Format)` | `string` | Exportiert die Diagnose als `json` oder `csv`; andere Formate werden abgewiesen. |
 | `OHA_GetEventHistory($InstanzID)` | `string` | Liefert das persistente Sicherheits-Ereignisprotokoll als JSON, neuester Eintrag zuerst. |
-| `OHA_ExportEventHistory($InstanzID, $Format = 'json', $VonZeitstempel = 0, $BisZeitstempel = 0, $Ereignistyp = '')` | `string` | Exportiert die gefilterte Historie als `json` oder `csv`. `0` beziehungsweise ein leerer Ereignistyp deaktivieren den Filter. |
+| `OHA_ExportEventHistory($InstanzID, $Format, $VonZeitstempel, $BisZeitstempel, $Ereignistyp)` | `string` | Exportiert die gefilterte Historie als `json` oder `csv`. `0` beziehungsweise ein leerer Ereignistyp deaktivieren den Filter. |
 | `OHA_ClearEventHistory($InstanzID)` | `bool` | Leert das vollständige persistente Ereignisprotokoll. |
 | `OHA_CheckSensorIntegrity($InstanzID)` | `void` | Prüft sofort alle konfigurierten Sensor- und Störungsvariablen und aktualisiert Bereitschaft und Systemstörung. |
 | `OHA_ExportConfigurationBackup($InstanzID)` | `string` | Exportiert alle Moduleinstellungen als versioniertes JSON. Das Ergebnis kann Codes, Pushover-Zugangsdaten und andere Geheimnisse enthalten. |
 | `OHA_RestoreConfigurationBackup($InstanzID, $JSON)` | `bool` | Stellt ein validiertes Backup nur bei vollständig unscharfen Alarmbereichen wieder her. Fehler führen zur Rückkehr auf die vorherige Konfiguration. |
 | `OHA_TestPushover($InstanzID)` | `bool` | Sendet über die direkten Pushover-Zugangsdaten eine normale Testnachricht ohne Notfall-Wiederholung. |
+| `OHA_DeleteRetainedPartitionStatusVariables($InstanzID, $BereichID)` | `bool` | Löscht die vier neutralisierten Statusvariablen eines bereits entfernten Bereichs dauerhaft. Die Funktion verweigert konfigurierte Bereiche und wird normalerweise ausschließlich über die bestätigte Bereinigungsaktion im Instanzformular verwendet. |
 
 Beispiel für eine Statusabfrage:
 
@@ -1471,12 +1803,18 @@ $garageState = $state['Partitions']['garage']['State']['Name'] ?? 'disarmed';
 
 | PHP-Befehl | Rückgabe | Bedeutung |
 | --- | --- | --- |
-| `OHA_Arm($InstanzID, $Modus, $Verzögerung, $Still = null, $AktiveSensorenÜberbrücken = false)` | `bool` | Schaltet alle aktiven Bereiche im angegebenen Modus scharf. Bei einem Blocker bleibt die Gesamtanlage unverändert. |
-| `OHA_ArmHome($InstanzID, $Verzögerung, $Still = null, $AktiveSensorenÜberbrücken = false)` | `bool` | Komfortbefehl für **Zuhause**. |
-| `OHA_ArmAway($InstanzID, $Verzögerung, $Still = null, $AktiveSensorenÜberbrücken = false)` | `bool` | Komfortbefehl für **Abwesend**. |
-| `OHA_ArmNight($InstanzID, $Verzögerung, $Still = null, $AktiveSensorenÜberbrücken = false)` | `bool` | Komfortbefehl für **Nacht**. |
-| `OHA_ArmPartition($InstanzID, $BereichID, $Modus, $Verzögerung, $Still = null, $AktiveSensorenÜberbrücken = false)` | `bool` | Schaltet einen einzelnen Bereich scharf. `main` steht für alle aktiven Bereiche. |
-| `OHA_ArmPartitions($InstanzID, $BereichIDs, $Modus, $Verzögerung, $Still = null, $AktiveSensorenÜberbrücken = false)` | `bool` | Schaltet eine Liste ausgewählter Bereiche atomar scharf. Ist einer nicht schaltbar, bleibt die gesamte Auswahl unverändert. Enthält die Liste `main`, gilt sie für alle aktiven Bereiche. |
+| `OHA_Arm($InstanzID, $Modus, $Verzögerung, $Still, $AktiveSensorenÜberbrücken)` | `bool` | Schaltet alle aktiven Bereiche im angegebenen Modus scharf. Bei einem Blocker bleibt die Gesamtanlage unverändert. |
+| `OHA_ArmHome($InstanzID, $Verzögerung, $Still, $AktiveSensorenÜberbrücken)` | `bool` | Komfortbefehl für **Zuhause**. |
+| `OHA_ArmAway($InstanzID, $Verzögerung, $Still, $AktiveSensorenÜberbrücken)` | `bool` | Komfortbefehl für **Abwesend**. |
+| `OHA_ArmNight($InstanzID, $Verzögerung, $Still, $AktiveSensorenÜberbrücken)` | `bool` | Komfortbefehl für **Nacht**. |
+| `OHA_ArmPartition($InstanzID, $BereichID, $Modus, $Verzögerung, $Still, $AktiveSensorenÜberbrücken)` | `bool` | Schaltet einen einzelnen Bereich scharf. `main` steht für alle aktiven Bereiche. |
+| `OHA_ArmPartitions($InstanzID, $BereichIDs, $Modus, $Verzögerung, $Still, $AktiveSensorenÜberbrücken)` | `bool` | Schaltet eine Liste ausgewählter Bereiche atomar scharf. Ist einer nicht schaltbar, bleibt die gesamte Auswahl unverändert. Enthält die Liste `main`, gilt sie für alle aktiven Bereiche. |
+| `OHA_ArmWithSource($InstanzID, $Modus, $Verzögerung, $Still, $AktiveSensorenÜberbrücken, $Quelle)` | `bool` | Schaltet alle aktiven Bereiche scharf und protokolliert die angegebene Quelle. |
+| `OHA_ArmHomeWithSource($InstanzID, $Verzögerung, $Still, $AktiveSensorenÜberbrücken, $Quelle)` | `bool` | Quellenbezogener Komfortbefehl für **Zuhause**. |
+| `OHA_ArmAwayWithSource($InstanzID, $Verzögerung, $Still, $AktiveSensorenÜberbrücken, $Quelle)` | `bool` | Quellenbezogener Komfortbefehl für **Abwesend**. |
+| `OHA_ArmNightWithSource($InstanzID, $Verzögerung, $Still, $AktiveSensorenÜberbrücken, $Quelle)` | `bool` | Quellenbezogener Komfortbefehl für **Nacht**. |
+| `OHA_ArmPartitionWithSource($InstanzID, $BereichID, $Modus, $Verzögerung, $Still, $AktiveSensorenÜberbrücken, $Quelle)` | `bool` | Schaltet einen einzelnen Bereich scharf und protokolliert die angegebene Quelle. |
+| `OHA_ArmPartitionsWithSource($InstanzID, $BereichIDs, $Modus, $Verzögerung, $Still, $AktiveSensorenÜberbrücken, $Quelle)` | `bool` | Schaltet die ausgewählten Bereiche atomar scharf und protokolliert die Quelle für jeden Bereich. |
 | `OHA_Disarm($InstanzID)` | `bool` | Schaltet alle Bereiche als vertrauenswürdige Automation ohne Code-Prüfung unscharf. |
 | `OHA_DisarmWithSource($InstanzID, $Quelle)` | `bool` | Schaltet alle Bereiche über eine vertrauenswürdige Automation unscharf und schreibt die angegebene Quelle, etwa `Zutrittskontrolle Haustür`, in das Ereignisprotokoll. Die Quelle ist nur eine Zuordnung und ersetzt keine Authentifizierung. |
 | `OHA_DisarmWithCode($InstanzID, $Code)` | `bool` | Prüft Code und Sperrstatus und schaltet bei Erfolg alle Bereiche unscharf. Für benutzerseitige Oberflächen verwenden. |
@@ -1489,6 +1827,16 @@ modulspezifischen Prüfung darf das Skript die Funktion mit einer kurzen,
 verständlichen Quellenbezeichnung aufrufen. Ein
 beliebiger Text in `$Quelle` berechtigt nicht zum Unscharfschalten.
 
+Die sechs bisherigen Scharfschaltfunktionen behalten ihre veröffentlichte
+Parameterzahl und erzeugen Ereignisse ohne frei gewählte Automationsquelle.
+Für eine Quellenangabe steht zu jedem Befehl eine gleich aufgebaute Variante
+mit dem Suffix `WithSource` bereit. Die Quelle dient ausschließlich der
+nachvollziehbaren Zuordnung im Ereignisprotokoll und gewährt keine
+Berechtigung. Sie wird bei einer Ausgangsverzögerung bis zur Scharfschaltung
+oder zum Abbruch neustartsicher mitgeführt und danach entfernt. Abgelehnte
+beziehungsweise abgebrochene Scharfschaltungen behalten im eigentlichen
+Ablehnungsereignis die blockierenden Sensoren als wichtigeren Grund.
+
 ```php
 // Das aufrufende Skript hat die Zutrittsberechtigung bereits sicher geprüft.
 // OpenHomeAlarm verwendet den Text ausschließlich als Protokollquelle.
@@ -1499,22 +1847,26 @@ if (!$success) {
 }
 ```
 
-Im von Symcon erzeugten `OHA_*`-Wrapper muss `$Verzögerung` bei den
-Scharfschaltbefehlen ausdrücklich übergeben werden. Verwenden Sie `null`, wenn
-die konfigurierte Ausgangsverzögerung gelten soll:
+Im von Symcon erzeugten `OHA_*`-Wrapper müssen sämtliche Parameter der
+gewählten Funktion ausdrücklich übergeben werden. Verwenden Sie `null`, wenn
+die konfigurierte Ausgangsverzögerung oder Bereichsvorgabe gelten soll, und
+`false`, wenn keine automatische Sensorüberbrückung gewünscht ist:
 
 ```php
 // Gesamtanlage mit der konfigurierten Verzögerung scharfschalten
-OHA_ArmAway(12345, null);
+OHA_ArmAway(12345, null, null, false);
+
+// Derselbe Auftrag mit nachvollziehbarer Quelle im Systemprotokoll
+OHA_ArmAwayWithSource(12345, null, null, false, 'Wochenplan Abwesend');
 
 // Garage sofort und still scharfschalten
-OHA_ArmPartition(12345, 'garage', 'away', 0, true);
+OHA_ArmPartition(12345, 'garage', 'away', 0, true, false);
 
 // Bereits ausgelöste, dafür freigegebene Sensoren einmalig überbrücken
 OHA_ArmPartition(12345, 'garage', 'night', null, null, true);
 
 // Garage und Schuppen gemeinsam, aber nicht alle Bereiche scharfschalten
-OHA_ArmPartitions(12345, ['garage', 'schuppen'], 'away', null);
+OHA_ArmPartitionsWithSource(12345, ['garage', 'schuppen'], 'away', null, null, false, 'Skript Nebengebäude');
 ```
 
 Für neue allgemeine Automationen ist `OHA_Arm()` der bevorzugte Einstieg. Die
@@ -1531,12 +1883,13 @@ Kompatibilitätsschnittstellen erhalten.
 | `OHA_RemoveSensorBypassPartition($InstanzID, $BereichID, $VariableID)` | `bool` | Entfernt eine einzelne Überbrückung im angegebenen unscharfen Bereich. |
 | `OHA_ClearSensorBypasses($InstanzID)` | `bool` | Entfernt alle Überbrückungen, wenn alle Bereiche unscharf sind. |
 | `OHA_ClearSensorBypassesPartition($InstanzID, $BereichID)` | `bool` | Entfernt alle Überbrückungen eines einzelnen unscharfen Bereichs. |
-| `OHA_GrantPassage($InstanzID, $VariableID, $Frist = 60)` | `bool` | Gibt einen dafür zugelassenen Sensor im scharfen Hauptbereich für einen Auslöse-/Normalzyklus frei. |
-| `OHA_GrantPassagePartition($InstanzID, $BereichID, $VariableID, $Frist = 60)` | `bool` | Gibt den Sensor ausschließlich im angegebenen scharfen Bereich frei. |
-| `OHA_GrantPassagePartitions($InstanzID, $BereichIDs, $VariableID, $Frist = 60)` | `bool` | Gibt denselben Sensor in allen genannten scharfen Bereichen atomar frei. Ist eine Zuordnung unzulässig, entsteht nirgends eine Teilfreigabe. |
+| `OHA_GrantPassage($InstanzID, $VariableID, $Frist)` | `bool` | Gibt einen dafür zugelassenen Sensor im scharfen Hauptbereich für einen Auslöse-/Normalzyklus frei. |
+| `OHA_GrantPassagePartition($InstanzID, $BereichID, $VariableID, $Frist)` | `bool` | Gibt den Sensor ausschließlich im angegebenen scharfen Bereich frei. |
+| `OHA_GrantPassagePartitions($InstanzID, $BereichIDs, $VariableID, $Frist)` | `bool` | Gibt denselben Sensor in allen genannten scharfen Bereichen atomar frei. Ist eine Zuordnung unzulässig, entsteht nirgends eine Teilfreigabe. |
 
-Für alle drei Durchgangsbefehle wird `Frist` in Sekunden angegeben. Der
-Standardwert beträgt `60`, der zulässige Bereich `1` bis `3600`. Ein
+Für alle drei Durchgangsbefehle wird `Frist` in Sekunden ausdrücklich
+angegeben. Für eine Minute wird `60` verwendet; der zulässige Bereich ist
+`1` bis `3600`. Ein
 ungültiger Wert oder der Versuch, eine laufende Freigabe zu verlängern, liefert
 `false`.
 
@@ -1586,8 +1939,8 @@ vertrauenswürdige Automation für genau ein Öffnen und Schließen erteilt.
 | `OHA_ResetFalseAlarm($InstanzID)` | `bool` | Behandelt den Alarm von `main` als Fehlalarm, setzt Aktionen und Gedächtnis zurück und schaltet nur bei voller Bereitschaft im vorherigen Modus wieder scharf. |
 | `OHA_ResetFalseAlarmPartition($InstanzID, $BereichID)` | `bool` | Setzt einen Fehlalarm eines einzelnen Bereichs als vertrauenswürdige Automation zurück. |
 | `OHA_ResetFalseAlarmPartitionWithCode($InstanzID, $BereichID, $Code)` | `bool` | Prüft zuerst den Code und setzt danach den Fehlalarm des angegebenen Bereichs zurück. Für benutzerseitige Oberflächen verwenden. |
-| `OHA_ClearAlarmMemory($InstanzID)` | `bool` | Quittiert das Alarmgedächtnis von `main`; während eines aktiven Alarms wird abgelehnt. |
-| `OHA_ClearAlarmMemoryPartition($InstanzID, $BereichID)` | `bool` | Quittiert das Gedächtnis eines einzelnen Bereichs, wenn dieser nicht mehr im Alarmzustand ist. |
+| `OHA_ClearAlarmMemory($InstanzID)` | `bool` | Quittiert über `main` alle Bereichsgedächtnisse atomar. Solange ein Bereich alarmiert oder sein Alarmausgang aktiv ist, wird ohne Teiländerung abgelehnt. |
+| `OHA_ClearAlarmMemoryPartition($InstanzID, $BereichID)` | `bool` | Quittiert das Gedächtnis eines einzelnen Zusatzbereichs, wenn dieser nicht mehr im Alarmzustand ist. Für `main` gilt dieselbe atomare Gesamtquittierung wie bei `OHA_ClearAlarmMemory()`. |
 
 Die Varianten ohne `WithCode` sind ausschließlich für vertrauenswürdige
 Automationen gedacht. Eine selbst erstellte Benutzeroberfläche muss für
@@ -1620,3 +1973,9 @@ eigene Skripte und Automationen als Benutzervertrag vorgesehen.
 ### Mausradbedienung in IPSView
 
 Kachel und IPSView-Ausgabe nutzen die gemeinsame Eingabebehandlung aus `Symcon_ModuleHelper`. Sie normalisiert Mausrad-Deltas und ermittelt bei von IPSView umadressierten Ereignissen den Bereich unter der letzten tatsächlichen Mausposition. Listen und Dialoginhalte scrollen innerhalb ihres Bereichs; vorhandener Karten-/Diagrammzoom bleibt komponentenspezifisch. Verschachtelte teilnehmende HTML-Frames geben ausschließlich UI-Eingaben über den zentralen Vertrag weiter. Ctrl-/Meta-Mausrad bleibt beim Host. Eine vollständige Funktionsprüfung unterscheidet den IPSView-Webclient von der nativen IPSView-App.
+
+Im eigenen WebContent-Dokument der nativen IPSView-App öffnet der Loader das
+Dashboard direkt. Wird der Loader in eine bestehende Seite eingebettet, bleibt
+das Dashboard auf seine Einbettung beschränkt. Dadurch kann eine WebContent-
+Variable im klassischen WebFront auch beim automatischen Anzeigen der
+Objektstruktur die umgebende Seite nicht mehr übernehmen.

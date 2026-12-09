@@ -5,7 +5,17 @@ declare(strict_types=1);
 require_once __DIR__ . '/symcon-runtime.php';
 
 const VARIABLE_PRESENTATION_VALUE_PRESENTATION = '{3319437D-7CDE-699D-750A-3C6A3841FA75}';
+const VARIABLETYPE_STRING = 3;
 const VM_UPDATE = 10603;
+
+$testAdministrator = false;
+
+function IPS_IsAdministrator(): bool
+{
+    global $testAdministrator;
+
+    return $testAdministrator;
+}
 
 /** @var array<int,array<string,mixed>> */
 $testVariables = [
@@ -65,8 +75,25 @@ function GetValue(int $variableID): mixed
     return $testValues[$variableID];
 }
 
+function IPS_GetObject(int $objectID): array
+{
+    return ['ParentID' => 0, 'ObjectIsReadOnly' => false];
+}
+
+function SetValueString(int $variableID, string $value): bool
+{
+    global $testValues;
+
+    $testValues[$variableID] = $value;
+
+    return true;
+}
+
 class IPSModuleStrict
 {
+    /** @var array<string,string> */
+    private array $buffers = [];
+
     /** @var array<string,mixed> */
     private array $properties = [];
 
@@ -84,6 +111,12 @@ class IPSModuleStrict
 
     /** @var array<string,mixed> */
     private array $writtenValues = [];
+
+    /** @var array<string,array{Name:string,Type:string,Position:int}> */
+    private array $registeredVariables = [];
+
+    /** @var list<string> */
+    private array $unregisteredVariables = [];
 
     private mixed $visualizationValue = null;
 
@@ -132,9 +165,45 @@ class IPSModuleStrict
         return $this->status;
     }
 
+    /** @return array<string,int> */
+    public function TestTimers(): array
+    {
+        return array_map(static fn (array $timer): int => $timer['interval'], $this->timers);
+    }
+
+    /** @return array<int,list<int>> */
+    public function TestMessages(): array
+    {
+        return $this->messages;
+    }
+
     public function TestVisualizationValue(): mixed
     {
         return $this->visualizationValue;
+    }
+
+    /** @return array<string,array{Name:string,Type:string,Position:int}> */
+    public function TestRegisteredVariables(): array
+    {
+        return $this->registeredVariables;
+    }
+
+    /** @return list<string> */
+    public function TestUnregisteredVariables(): array
+    {
+        return $this->unregisteredVariables;
+    }
+
+    protected function GetBuffer(string $name): string
+    {
+        return $this->buffers[$name] ?? '';
+    }
+
+    protected function SetBuffer(string $name, string $data): bool
+    {
+        $this->buffers[$name] = $data;
+
+        return true;
     }
 
     protected function SetStatus(int $status): bool
@@ -255,17 +324,38 @@ class IPSModuleStrict
 
     protected function RegisterVariableInteger(string $ident, string $name, array $presentation, int $position): bool
     {
-        return true;
+        $created = !isset($this->registeredVariables[$ident]);
+        $this->registeredVariables[$ident] = ['Name' => $name, 'Type' => 'integer', 'Position' => $position];
+
+        return $created;
     }
 
     protected function RegisterVariableBoolean(string $ident, string $name, array $presentation, int $position): bool
     {
-        return true;
+        $created = !isset($this->registeredVariables[$ident]);
+        $this->registeredVariables[$ident] = ['Name' => $name, 'Type' => 'boolean', 'Position' => $position];
+
+        return $created;
     }
 
     protected function RegisterVariableString(string $ident, string $name, array $presentation, int $position): bool
     {
+        $created = !isset($this->registeredVariables[$ident]);
+        $this->registeredVariables[$ident] = ['Name' => $name, 'Type' => 'string', 'Position' => $position];
+
+        return $created;
+    }
+
+    protected function UnregisterVariable(string $ident): bool
+    {
+        unset($this->registeredVariables[$ident], $this->currentValues[$ident]);
+        $this->unregisteredVariables[] = $ident;
+
         return true;
+    }
+
+    protected function ReloadForm(): void
+    {
     }
 
     protected function SetValue(string $ident, mixed $value): void
@@ -296,6 +386,8 @@ class IPSModuleStrict
 
     protected function UnregisterMessage(int $senderID, int $messageID): bool
     {
+        $this->messages[$senderID] = array_values(array_diff($this->messages[$senderID] ?? [], [$messageID]));
+
         return true;
     }
 
@@ -461,6 +553,113 @@ $invalidAssignmentInstance->ApplyChanges();
 assertControlApi(
     $invalidAssignmentInstance->TestStatus() === 102,
     'A corrected sensor partition assignment must restore the active instance status.'
+);
+
+$partitionStatusInstance = new OpenHomeAlarm();
+$partitionStatusInstance->Create();
+assertControlApi(
+    ($partitionStatusInstance->TestRegisteredVariables()['Mode']['Name'] ?? null) === 'Main system – Mode'
+        && ($partitionStatusInstance->TestRegisteredVariables()['State']['Name'] ?? null) === 'Main system – State'
+        && ($partitionStatusInstance->TestRegisteredVariables()['DelayRemaining']['Name'] ?? null) === 'Main system – Delay remaining'
+        && ($partitionStatusInstance->TestRegisteredVariables()['DelaySource']['Name'] ?? null) === 'Main system – Delay source',
+    'The legacy global variables must explicitly identify the complete alarm system.'
+);
+$partitionStatusInstance->TestSetPropertyInteger('ExitDelaySeconds', 30);
+$partitionStatusInstance->TestSetPropertyString(
+    'Partitions',
+    '[{"Enabled":true,"ID":"main","Name":"House","Default":true},{"Enabled":true,"ID":"garage","Name":"Garage","Default":false}]'
+);
+$partitionStatusInstance->ApplyChanges();
+$garagePrefix = 'Partition_' . bin2hex('garage') . '_';
+$registeredPartitionVariables = $partitionStatusInstance->TestRegisteredVariables();
+assertControlApi(
+    ($registeredPartitionVariables[$garagePrefix . 'Mode']['Name'] ?? null) === 'Garage – Mode'
+        && ($registeredPartitionVariables[$garagePrefix . 'State']['Name'] ?? null) === 'Garage – State'
+        && ($registeredPartitionVariables[$garagePrefix . 'DelayRemaining']['Name'] ?? null) === 'Garage – Delay remaining'
+        && ($registeredPartitionVariables[$garagePrefix . 'DelaySource']['Name'] ?? null) === 'Garage – Delay source',
+    'Every configured non-main area must receive one flat, collision-free status-variable set.'
+);
+assertControlApi(
+    $partitionStatusInstance->ArmPartition('garage', 'away', 30),
+    'The partition status-variable test must start a delayed arming.'
+);
+$partitionStatusValues = $partitionStatusInstance->TestWrittenValues();
+assertControlApi(
+    ($partitionStatusValues[$garagePrefix . 'Mode'] ?? null) === 2
+        && ($partitionStatusValues[$garagePrefix . 'State'] ?? null) === 1
+        && ($partitionStatusValues[$garagePrefix . 'DelayRemaining'] ?? 0) > 0,
+    'A non-main area must publish mode, state and the running countdown through its own variables.'
+);
+assertControlApi(
+    $partitionStatusInstance->DisarmPartition('garage'),
+    'The partition status-variable test must disarm the area before changing its configuration.'
+);
+$partitionStatusInstance->TestSetPropertyString(
+    'Partitions',
+    '[{"Enabled":true,"ID":"main","Name":"House","Default":true},{"Enabled":true,"ID":"garage","Name":"Workshop","Default":false}]'
+);
+$partitionStatusInstance->ApplyChanges();
+assertControlApi(
+    ($partitionStatusInstance->TestRegisteredVariables()[$garagePrefix . 'Mode']['Name'] ?? null) === 'Workshop – Mode',
+    'Renaming an area must update the visible variable names while retaining the technical idents.'
+);
+$partitionStatusInstance->TestSetPropertyString(
+    'Partitions',
+    '[{"Enabled":true,"ID":"main","Name":"House","Default":true}]'
+);
+$partitionStatusInstance->ApplyChanges();
+$partitionStatusValues = $partitionStatusInstance->TestWrittenValues();
+assertControlApi(
+    ($partitionStatusValues[$garagePrefix . 'Mode'] ?? null) === 0
+        && ($partitionStatusValues[$garagePrefix . 'State'] ?? null) === 0
+        && ($partitionStatusValues[$garagePrefix . 'DelayRemaining'] ?? null) === 0
+        && ($partitionStatusValues[$garagePrefix . 'DelaySource'] ?? null) === '',
+    'Removing an area must retain its variables and reset them to neutral values.'
+);
+$partitionStatusForm = json_decode(
+    $partitionStatusInstance->GetConfigurationForm(),
+    true,
+    512,
+    JSON_THROW_ON_ERROR
+);
+assertControlApi(
+    str_contains(json_encode($partitionStatusForm['actions'] ?? [], JSON_THROW_ON_ERROR), 'Workshop'),
+    'The instance form must offer an explicit cleanup action for retained variables of a removed area.'
+);
+$partitionStatusInstance->TestSetPropertyString(
+    'Partitions',
+    '[{"Enabled":true,"ID":"main","Name":"House","Default":true},{"Enabled":true,"ID":"garage","Name":"New garage","Default":false}]'
+);
+$partitionStatusInstance->ApplyChanges();
+assertControlApi(
+    ($partitionStatusInstance->TestRegisteredVariables()[$garagePrefix . 'Mode']['Name'] ?? null) === 'New garage – Mode',
+    'Recreating the same technical area ID before cleanup must reuse and rename the retained variables.'
+);
+$configuredCleanupRejected = false;
+try {
+    $partitionStatusInstance->DeleteRetainedPartitionStatusVariables('garage');
+} catch (RuntimeException) {
+    $configuredCleanupRejected = true;
+}
+assertControlApi(
+    $configuredCleanupRejected,
+    'Cleanup must refuse to delete variables while their alarm area is configured again.'
+);
+$partitionStatusInstance->TestSetPropertyString(
+    'Partitions',
+    '[{"Enabled":true,"ID":"main","Name":"House","Default":true}]'
+);
+$partitionStatusInstance->ApplyChanges();
+assertControlApi(
+    $partitionStatusInstance->DeleteRetainedPartitionStatusVariables('garage'),
+    'Confirmed cleanup must delete the retained variable set.'
+);
+assertControlApi(
+    count(array_intersect(
+        $partitionStatusInstance->TestUnregisteredVariables(),
+        [$garagePrefix . 'Mode', $garagePrefix . 'State', $garagePrefix . 'DelayRemaining', $garagePrefix . 'DelaySource']
+    )) === 4,
+    'Confirmed cleanup must unregister all four retained partition variables.'
 );
 
 /** @return array<string,mixed> */
@@ -805,13 +1004,22 @@ assertControlApi(
         && ($partitionState['Alarm']['OutputActive'] ?? null) === false,
     'Disarming the main/default partition must reset all active areas and their outputs.'
 );
-assertControlApi($partitionInstance->ClearAlarmMemoryPartition('main'), 'The main partition memory must be acknowledgeable.');
-assertControlApi($partitionInstance->ClearAlarmMemoryPartition('garage'), 'The second partition memory must be acknowledgeable.');
+assertControlApi($partitionInstance->ClearAlarmMemoryPartition('garage'), 'One additional partition memory must remain independently acknowledgeable.');
+$partitionState = json_decode($partitionInstance->GetControlState(), true, 512, JSON_THROW_ON_ERROR);
+assertControlApi(
+    ($partitionState['Partitions']['main']['Alarm']['MemoryActive'] ?? null) === true
+        && ($partitionState['Partitions']['garage']['Alarm']['MemoryActive'] ?? null) === false
+        && ($partitionState['Alarm']['MemoryActive'] ?? null) === true,
+    'Acknowledging one additional partition must preserve every other area memory and the aggregate summary.'
+);
+assertControlApi($partitionInstance->ClearAlarmMemoryPartition('main'), 'The complete-system memory must be acknowledgeable through main.');
 $partitionState = json_decode($partitionInstance->GetControlState(), true, 512, JSON_THROW_ON_ERROR);
 assertControlApi(
     ($partitionState['Alarm']['OutputActive'] ?? null) === false
-        && ($partitionState['Alarm']['MemoryActive'] ?? null) === false,
-    'The aggregate alarm summary must clear after every local output and memory was cleared.'
+        && ($partitionState['Alarm']['MemoryActive'] ?? null) === false
+        && ($partitionState['Partitions']['main']['Alarm']['MemoryActive'] ?? null) === false
+        && ($partitionState['Partitions']['garage']['Alarm']['MemoryActive'] ?? null) === false,
+    'Acknowledging main must clear the aggregate and every partition-local alarm memory.'
 );
 $partitionInstance->RequestAction('ArmPartition', '{"PartitionID":"garage","Value":"night"}');
 $partitionState = json_decode($partitionInstance->GetControlState(), true, 512, JSON_THROW_ON_ERROR);
@@ -1091,6 +1299,485 @@ $sharedState = json_decode($sharedSensorInstance->GetControlState(), true, 512, 
 assertControlApi(
     ($sharedState['Partitions']['main']['Modes']['away']['Ready'] ?? null) === true,
     'The visualization action bridge must accept the complete partition bypass payload.'
+);
+
+/** @return array<string,mixed> */
+function externalAlarmEvent(string $eventID, string $sourceID, ?int $occurredAt = null): array
+{
+    return [
+        'ApiVersion' => 1,
+        'EventID'    => $eventID,
+        'SourceID'   => $sourceID,
+        'EventType'  => 'alarm',
+        'OccurredAt' => $occurredAt ?? time()
+    ];
+}
+
+$externalEventInstance = new OpenHomeAlarm();
+$externalEventInstance->Create();
+$externalEventInstance->TestSetPropertyString(
+    'Partitions',
+    '[{"Enabled":true,"ID":"main","Name":"House"},{"Enabled":true,"ID":"outside","Name":"Outside"}]'
+);
+$externalEventInstance->TestSetPropertyInteger('ExternalAlarmEventApiEnabled', 1);
+$externalEventInstance->TestSetPropertyString('ExternalAlarmEventSources', json_encode([
+    [
+        'Enabled'     => true,
+        'SourceID'    => 'frigate.front-door.person',
+        'Name'        => 'Person at front door',
+        'PartitionID' => 'outside',
+        'ArmHome'     => false,
+        'ArmAway'     => true,
+        'ArmNight'    => true
+    ]
+], JSON_THROW_ON_ERROR));
+$externalEventInstance->ApplyChanges();
+$externalApi = json_decode($externalEventInstance->GetExternalAlarmEventApi(), true, 512, JSON_THROW_ON_ERROR);
+assertControlApi(
+    ($externalApi['ApiVersion'] ?? null) === 1
+        && ($externalApi['Enabled'] ?? null) === true
+        && ($externalApi['Sources'][0]['SourceID'] ?? null) === 'frigate.front-door.person'
+        && !isset($externalApi['Token']),
+    'External event discovery must expose its independent API version and approved sources without the token.'
+);
+$externalForm = json_decode($externalEventInstance->GetConfigurationForm(), true, 512, JSON_THROW_ON_ERROR);
+$findExternalFormElement = static function (array $elements, string $name) use (&$findExternalFormElement): ?array
+{
+    foreach ($elements as $element) {
+        if (!is_array($element)) {
+            continue;
+        }
+        if (($element['name'] ?? null) === $name) {
+            return $element;
+        }
+        if (isset($element['items']) && is_array($element['items'])) {
+            $found = $findExternalFormElement($element['items'], $name);
+            if ($found !== null) {
+                return $found;
+            }
+        }
+    }
+
+    return null;
+};
+$externalSourceList = $findExternalFormElement($externalForm['elements'] ?? [], 'ExternalAlarmEventSources');
+$externalHookField = $findExternalFormElement($externalForm['actions'] ?? [], 'ExternalAlarmEventHook');
+$externalTokenField = $findExternalFormElement($externalForm['actions'] ?? [], 'ExternalAlarmEventToken');
+assertControlApi(
+    is_array($externalSourceList)
+        && (($externalSourceList['form'][3]['options'][1]['value'] ?? null) === 'outside')
+        && ($externalHookField['value'] ?? null) === '/hook/openhomealarm-events/0/v1/events'
+        && preg_match('/^[a-f0-9]{64}$/', (string) ($externalTokenField['value'] ?? '')) === 1,
+    'The instance form must provide area choices plus its concrete versioned hook and confidential token.'
+);
+$rotatedExternalToken = $externalEventInstance->RotateExternalAlarmEventToken();
+assertControlApi(
+    preg_match('/^[a-f0-9]{64}$/', $rotatedExternalToken) === 1,
+    'An explicit token rotation must create a cryptographically sized access token.'
+);
+assertControlApi(
+    $externalEventInstance->ArmPartition('outside', 'away', 0),
+    'The external event acceptance test must arm its target area.'
+);
+try {
+    $externalEventInstance->RotateExternalAlarmEventToken();
+    throw new RuntimeException('Token rotation while an alarm area is active must be rejected.');
+} catch (RuntimeException $exception) {
+    assertControlApi(
+        str_contains($exception->getMessage(), 'only be changed while all alarm partitions are disarmed'),
+        'Token rotation while armed needs an actionable rejection reason.'
+    );
+}
+$acceptedEventJSON = json_encode(
+    externalAlarmEvent('frigate-accepted-1', 'frigate.front-door.person'),
+    JSON_THROW_ON_ERROR
+);
+$acceptedResult = json_decode(
+    $externalEventInstance->TriggerExternalAlarmEvent($acceptedEventJSON),
+    true,
+    512,
+    JSON_THROW_ON_ERROR
+);
+assertControlApi(
+    ($acceptedResult['Status'] ?? null) === 'accepted'
+        && ($acceptedResult['PartitionID'] ?? null) === 'outside'
+        && ($acceptedResult['State'] ?? null) === 'alarm',
+    'A fresh event from an approved source must trigger its armed target area immediately.'
+);
+$externalState = json_decode($externalEventInstance->GetControlState(), true, 512, JSON_THROW_ON_ERROR);
+assertControlApi(
+    ($externalState['Partitions']['outside']['State']['Name'] ?? null) === 'alarm'
+        && ($externalState['Partitions']['main']['State']['Name'] ?? null) === 'disarmed',
+    'An external event must alarm only its configured area.'
+);
+$externalHistory = json_decode($externalEventInstance->GetEventHistory(), true, 512, JSON_THROW_ON_ERROR);
+assertControlApi(
+    ($externalHistory[0]['Event'] ?? null) === 'alarm'
+        && ($externalHistory[0]['PartitionID'] ?? null) === 'outside'
+        && ($externalHistory[0]['Source'] ?? null) === 'External alarm: Person at front door',
+    'Accepted external events must retain their configured source and area in the event history.'
+);
+$duplicateResult = json_decode(
+    $externalEventInstance->TriggerExternalAlarmEvent($acceptedEventJSON),
+    true,
+    512,
+    JSON_THROW_ON_ERROR
+);
+assertControlApi(
+    ($duplicateResult['Status'] ?? null) === 'duplicate'
+        && count(json_decode($externalEventInstance->GetEventHistory(), true, 512, JSON_THROW_ON_ERROR)) === count($externalHistory),
+    'A retried EventID must not retrigger alarm actions or add another event-history entry.'
+);
+$alreadyAlarmResult = json_decode(
+    $externalEventInstance->TriggerExternalAlarmEvent(json_encode(
+        externalAlarmEvent('frigate-already-alarm-1', 'frigate.front-door.person'),
+        JSON_THROW_ON_ERROR
+    )),
+    true,
+    512,
+    JSON_THROW_ON_ERROR
+);
+assertControlApi(
+    ($alreadyAlarmResult['Status'] ?? null) === 'already_in_alarm',
+    'A new external event must not retrigger an area which is already in alarm.'
+);
+
+$ignoredExternalEvent = new OpenHomeAlarm();
+$ignoredExternalEvent->Create();
+$ignoredExternalEvent->TestSetPropertyString(
+    'Partitions',
+    '[{"Enabled":true,"ID":"main","Name":"House"},{"Enabled":true,"ID":"outside","Name":"Outside"}]'
+);
+$ignoredExternalEvent->TestSetPropertyInteger('ExternalAlarmEventApiEnabled', 1);
+$ignoredExternalEvent->TestSetPropertyString('ExternalAlarmEventSources', json_encode([
+    [
+        'Enabled'     => true,
+        'SourceID'    => 'blueiris.driveway.person',
+        'Name'        => 'Driveway person',
+        'PartitionID' => 'outside',
+        'ArmHome'     => false,
+        'ArmAway'     => true,
+        'ArmNight'    => false
+    ]
+], JSON_THROW_ON_ERROR));
+$ignoredExternalEvent->ApplyChanges();
+$disarmedEventJSON = json_encode(
+    externalAlarmEvent('blueiris-consumed-disarmed-1', 'blueiris.driveway.person'),
+    JSON_THROW_ON_ERROR
+);
+$disarmedResult = json_decode(
+    $ignoredExternalEvent->TriggerExternalAlarmEvent($disarmedEventJSON),
+    true,
+    512,
+    JSON_THROW_ON_ERROR
+);
+assertControlApi(
+    ($disarmedResult['Status'] ?? null) === 'partition_not_armed',
+    'An external event must not arm or alarm a disarmed area.'
+);
+assertControlApi($ignoredExternalEvent->ArmPartition('outside', 'away', 0), 'The ignored-event test must arm afterwards.');
+$consumedResult = json_decode(
+    $ignoredExternalEvent->TriggerExternalAlarmEvent($disarmedEventJSON),
+    true,
+    512,
+    JSON_THROW_ON_ERROR
+);
+assertControlApi(
+    ($consumedResult['Status'] ?? null) === 'duplicate'
+        && (json_decode($ignoredExternalEvent->GetControlState(), true, 512, JSON_THROW_ON_ERROR)['Partitions']['outside']['State']['Name'] ?? null) === 'armed',
+    'An event consumed while disarmed must never trigger later after the area becomes armed.'
+);
+assertControlApi($ignoredExternalEvent->DisarmPartition('outside'), 'The mode restriction test must reset its area.');
+assertControlApi($ignoredExternalEvent->ArmPartition('outside', 'home', 0), 'The mode restriction test must arm Home.');
+$modeDeniedResult = json_decode(
+    $ignoredExternalEvent->TriggerExternalAlarmEvent(json_encode(
+        externalAlarmEvent('blueiris-home-denied-1', 'blueiris.driveway.person'),
+        JSON_THROW_ON_ERROR
+    )),
+    true,
+    512,
+    JSON_THROW_ON_ERROR
+);
+assertControlApi(
+    ($modeDeniedResult['Status'] ?? null) === 'mode_not_allowed'
+        && (json_decode($ignoredExternalEvent->GetControlState(), true, 512, JSON_THROW_ON_ERROR)['Partitions']['outside']['State']['Name'] ?? null) === 'armed',
+    'An external source must not alarm an arming mode which was not approved for it.'
+);
+try {
+    $ignoredExternalEvent->TriggerExternalAlarmEvent(json_encode(
+        externalAlarmEvent('unknown-source-1', 'unknown.camera'),
+        JSON_THROW_ON_ERROR
+    ));
+    throw new RuntimeException('An unknown external source must be rejected.');
+} catch (UnexpectedValueException $exception) {
+    assertControlApi(
+        str_contains($exception->getMessage(), 'is not configured'),
+        'Unknown external sources need an actionable rejection reason.'
+    );
+}
+
+$disabledExternalEvent = new OpenHomeAlarm();
+$disabledExternalEvent->Create();
+$disabledResult = json_decode(
+    $disabledExternalEvent->TriggerExternalAlarmEvent('{invalid'),
+    true,
+    512,
+    JSON_THROW_ON_ERROR
+);
+assertControlApi(
+    ($disabledResult['Status'] ?? null) === 'api_disabled',
+    'A disabled external event API must not parse or act on incoming data.'
+);
+
+$invalidExternalConfiguration = new OpenHomeAlarm();
+$invalidExternalConfiguration->Create();
+$invalidExternalConfiguration->TestSetPropertyString('ExternalAlarmEventSources', '[{"SourceID":"duplicate","PartitionID":"main"},{"SourceID":"duplicate","PartitionID":"main"}]');
+$invalidExternalConfiguration->ApplyChanges();
+assertControlApi(
+    $invalidExternalConfiguration->TestStatus() === 206,
+    'Invalid or duplicate external source permissions must have a dedicated instance status.'
+);
+
+$restartDuplicate = new OpenHomeAlarm();
+$restartDuplicate->Create();
+$restartDuplicate->TestSetPropertyString(
+    'Partitions',
+    '[{"Enabled":true,"ID":"main","Name":"House"},{"Enabled":true,"ID":"outside","Name":"Outside"}]'
+);
+$restartDuplicate->TestSetPropertyInteger('ExternalAlarmEventApiEnabled', 1);
+$restartDuplicate->TestSetPropertyString('ExternalAlarmEventSources', json_encode([
+    [
+        'Enabled'     => true,
+        'SourceID'    => 'frigate.restart',
+        'Name'        => 'Restart camera',
+        'PartitionID' => 'outside',
+        'ArmAway'     => true
+    ]
+], JSON_THROW_ON_ERROR));
+$restartEvent = externalAlarmEvent('restart-persisted-event-1', 'frigate.restart');
+$restartDuplicate->TestSetAttributeString('ExternalAlarmEventReceipts', json_encode([
+    hash('sha256', "frigate.restart\0restart-persisted-event-1") => time()
+], JSON_THROW_ON_ERROR));
+$restartDuplicate->ApplyChanges();
+assertControlApi($restartDuplicate->ArmPartition('outside', 'away', 0), 'The restart replay test must arm its area.');
+$restartResult = json_decode(
+    $restartDuplicate->TriggerExternalAlarmEvent(json_encode($restartEvent, JSON_THROW_ON_ERROR)),
+    true,
+    512,
+    JSON_THROW_ON_ERROR
+);
+assertControlApi(
+    ($restartResult['Status'] ?? null) === 'duplicate'
+        && (json_decode($restartDuplicate->GetControlState(), true, 512, JSON_THROW_ON_ERROR)['Partitions']['outside']['State']['Name'] ?? null) === 'armed',
+    'A replay receipt must survive restart and suppress the repeated external event.'
+);
+
+$mainExternalEvent = new OpenHomeAlarm();
+$mainExternalEvent->Create();
+$mainExternalEvent->TestSetPropertyInteger('ExternalAlarmEventApiEnabled', 1);
+$mainExternalEvent->TestSetPropertyString('ExternalAlarmEventSources', json_encode([
+    [
+        'Enabled'     => true,
+        'SourceID'    => 'blueiris.house',
+        'Name'        => 'House camera',
+        'PartitionID' => 'main',
+        'ArmAway'     => true
+    ]
+], JSON_THROW_ON_ERROR));
+$mainExternalEvent->ApplyChanges();
+assertControlApi($mainExternalEvent->ArmPartition('main', 'away', 0), 'The main external event test must arm the complete system.');
+$mainExternalResult = json_decode(
+    $mainExternalEvent->TriggerExternalAlarmEvent(json_encode(
+        externalAlarmEvent('blueiris-main-event-1', 'blueiris.house'),
+        JSON_THROW_ON_ERROR
+    )),
+    true,
+    512,
+    JSON_THROW_ON_ERROR
+);
+assertControlApi(
+    ($mainExternalResult['Status'] ?? null) === 'accepted'
+        && (json_decode($mainExternalEvent->GetControlState(), true, 512, JSON_THROW_ON_ERROR)['Partitions']['main']['State']['Name'] ?? null) === 'alarm',
+    'An approved external source mapped to main must use the established main-area alarm path.'
+);
+
+$ipsViewOutput = new class() extends OpenHomeAlarm {
+    public int $InstanceID = 12345;
+
+    protected function MaintainVariable(string $ident, string $name, int $type, array $presentation, int $position, bool $keep): bool
+    {
+        throw new RuntimeException('A moved WebContent output must be retained by ID rather than recreated.');
+    }
+};
+$ipsViewOutput->Create();
+$ipsViewOutput->TestSetAttributeString('IPSViewHTMLVariableIDs', '{"IPSViewAlarm":"2003"}');
+$testValues[2003] = '<script id="oha-ipsview-config" type="application/json">{}</script><script>location.replace(url)</script>';
+$ipsViewOutput->ApplyChanges();
+assertControlApi($testValues[2003] === '', 'Disabling IPSView must clear the old generated loader even for a moved output.');
+assertControlApi($ipsViewOutput->TestVisualizationValue() !== null, 'Disabling IPSView must continue publishing the tile state.');
+$testValues[2003] = '<p>Custom content</p>';
+$ipsViewOutput->ApplyChanges();
+assertControlApi($testValues[2003] === '<p>Custom content</p>', 'Disabled IPSView must preserve unrelated HTML.');
+$ipsViewOutput->TestSetPropertyInteger('EnableIPSView', 1);
+$ipsViewOutput->ApplyChanges();
+assertControlApi(str_contains($testValues[2003], '<div data-oha-ipsview-loader>'), 'Re-enabling IPSView must republish to the existing output ID.');
+$ipsViewOutput->TestSetPropertyInteger('EnableIPSView', 0);
+$ipsViewOutput->ApplyChanges();
+assertControlApi($testValues[2003] === '', 'Disabling IPSView must also clear the revised generated wrapper.');
+
+$maintenance = new OpenHomeAlarm();
+$maintenance->Create();
+$testValues[2001] = false;
+$testValues[2002] = false;
+$maintenance->TestSetPropertyString('Partitions', json_encode([
+    ['Enabled' => true, 'ID' => 'main', 'Name' => 'Main', 'Default' => true],
+    ['Enabled' => true, 'ID' => 'garage', 'Name' => 'Garage']
+], JSON_THROW_ON_ERROR));
+$maintenance->TestSetPropertyInteger('EntryDelaySeconds', 60);
+$maintenance->TestSetPropertyInteger('ExitDelaySeconds', 0);
+$maintenanceSensors = json_encode([
+    array_replace(controlSensor(2001, 'true', true, false, true), ['PartitionID' => 'garage', 'EntryDelay' => true]),
+    array_replace(controlSensor(2002, 'true'), ['PartitionID' => 'garage', 'AlwaysActive' => true])
+], JSON_THROW_ON_ERROR);
+$maintenance->TestSetPropertyString('Sensors', $maintenanceSensors);
+$maintenance->TestSetPropertyString('FaultInputs', json_encode([
+    [
+        'Enabled'      => true,
+        'PartitionID'  => 'main',
+        'Name'         => 'Tamper',
+        'VariableID'   => 2003,
+        'FaultType'    => 0,
+        'TriggerValue' => 'TAMPER',
+        'TriggerAlarm' => true
+    ]
+], JSON_THROW_ON_ERROR));
+$testValues[2003] = 'IDLE';
+$maintenance->TestSetPropertyInteger('ExternalAlarmEventApiEnabled', 1);
+$maintenance->TestSetPropertyString('ExternalAlarmEventSources', json_encode([
+    ['Enabled' => true, 'SourceID' => 'frigate.garage', 'Name' => 'Garage camera', 'PartitionID' => 'garage', 'ArmAway' => true]
+], JSON_THROW_ON_ERROR));
+$maintenance->ApplyChanges();
+$maintenanceState = static fn (): array => json_decode($maintenance->GetControlState(), true, 512, JSON_THROW_ON_ERROR);
+$cannotPause = static function (string $reason) use ($maintenance): void
+{
+    try {
+        $maintenance->RequestAction('SetMaintenancePaused', true);
+    } catch (RuntimeException $exception) {
+        assertControlApi(str_contains($exception->getMessage(), $reason), 'Pause denial must explain the blocker.');
+
+        return;
+    }
+    throw new RuntimeException('The pause should have been denied.');
+};
+$cannotPause('administrator');
+$testAdministrator = true;
+$runtimeAdmission = new ReflectionMethod(OpenHomeAlarm::class, 'WriteRuntimeAdmission');
+$runtimeAdmission->invoke($maintenance, ['Active' => 1, 'Switching' => false]);
+$cannotPause('another operation');
+$runtimeAdmission->invoke($maintenance, ['Active' => 0, 'Switching' => false]);
+assertControlApi($maintenance->ArmPartition('garage', 'away', 60), 'The pause test must start a separate area countdown.');
+$cannotPause('Exit delay');
+assertControlApi($maintenance->DisarmPartition('garage'), 'The area must be disarmable after a refused pause.');
+assertControlApi($maintenance->ArmPartition('garage', 'away', 0), 'The pause test must arm the garage.');
+$cannotPause('Armed');
+$testValues[2001] = true;
+$maintenance->MessageSink(time(), 2001, VM_UPDATE, [true]);
+$cannotPause('Entry delay');
+assertControlApi($maintenance->DisarmPartition('garage'), 'The entry delay must remain disarmable.');
+$testValues[2001] = false;
+$testValues[2002] = true;
+$maintenance->MessageSink(time(), 2002, VM_UPDATE, [true]);
+$cannotPause('Alarm');
+$testValues[2002] = false;
+assertControlApi($maintenance->DisarmPartition('garage'), 'The 24/7 alarm must remain disarmable.');
+assertControlApi($maintenanceState()['Alarm']['MemoryActive'], 'The alarm history fixture must have an unacknowledged alarm.');
+$maintenance->RequestAction('SetMaintenancePaused', true);
+$pausedState = $maintenanceState();
+assertControlApi(
+    $pausedState['MaintenancePaused'] && $maintenance->TestStatus() === 104
+        && !$pausedState['Partitions']['garage']['Modes']['away']['CanArm']
+        && !$pausedState['Capabilities']['CanClearAlarmMemory']
+        && $pausedState['Alarm']['MemoryActive']
+        && array_filter($maintenance->TestTimers()) === []
+        && ($maintenance->TestMessages()[2002] ?? []) === [],
+    'Maintenance must stop timers and subscriptions, suppress control capabilities and retain alarm memory.'
+);
+$testValues[2002] = true;
+$testValues[2003] = 'TAMPER';
+$maintenance->MessageSink(time(), 2002, VM_UPDATE, [true]);
+$maintenance->MessageSink(time(), 2003, VM_UPDATE, ['TAMPER']);
+$maintenance->CheckSensorIntegrity();
+$maintenance->CheckAutomaticArming();
+$maintenance->CompleteEntryDelay();
+$maintenance->RequestAction('ArmPartition', '{"PartitionID":"garage","Value":"away"}');
+assertControlApi(
+    !$maintenance->ArmAway() && !$maintenance->ArmPartitions(['garage'], 'away', 0)
+        && !$maintenance->DisarmWithCode('9999') && !$maintenance->ClearAlarmMemory(),
+    'Scripting entry points must reject control actions while paused.'
+);
+$pausedEvent = externalAlarmEvent('garage-paused-event', 'frigate.garage');
+$sendMaintenanceEvent = static fn (array $event): string => json_decode(
+    $maintenance->TriggerExternalAlarmEvent(json_encode($event, JSON_THROW_ON_ERROR)),
+    true,
+    512,
+    JSON_THROW_ON_ERROR
+)['Status'];
+assertControlApi($sendMaintenanceEvent($pausedEvent) === 'maintenance_paused', 'External events must be ignored during maintenance.');
+$maintenance->ApplyChanges();
+$maintenance->MessageSink(time(), 0, IPS_KERNELSTARTED, []);
+assertControlApi(
+    $maintenanceState()['MaintenancePaused'] && $maintenanceState()['Partitions']['garage']['State']['Name'] === 'disarmed'
+        && $maintenanceState()['State']['Name'] === 'disarmed'
+        && ($maintenance->TestMessages()[2002] ?? []) === [],
+    'Configuration apply and kernel startup must preserve the pause with a triggered 24/7 sensor.'
+);
+$maintenance->TestSetPropertyString('Sensors', '{invalid');
+try {
+    $maintenance->RequestAction('SetMaintenancePaused', false);
+    throw new LogicException('Invalid configuration must prevent resuming.');
+} catch (RuntimeException $exception) {
+    assertControlApi(str_contains($exception->getMessage(), 'could not resume'), 'Resume failure must point to the invalid instance status.');
+}
+assertControlApi($maintenanceState()['MaintenancePaused'], 'A failed resume must leave monitoring paused.');
+$maintenance->TestSetPropertyString('Sensors', $maintenanceSensors);
+$maintenance->RequestAction('SetMaintenancePaused', false);
+assertControlApi(
+    !$maintenanceState()['MaintenancePaused'] && $maintenanceState()['Partitions']['garage']['State']['Name'] === 'alarm'
+        && $maintenanceState()['Partitions']['main']['State']['Name'] === 'alarm'
+        && $maintenance->TestStatus() === 102 && in_array(VM_UPDATE, $maintenance->TestMessages()[2002] ?? [], true)
+        && $maintenance->TestTimers()['SensorIntegrity'] > 0,
+    'Resume must restore timers and subscriptions and immediately evaluate the active 24/7 sensor and newly active tamper input.'
+);
+$testValues[2002] = false;
+$testValues[2003] = 'IDLE';
+$maintenance->Disarm();
+$maintenance->MessageSink(time(), 2003, VM_UPDATE, ['IDLE']);
+$resumedAt = (new ReflectionMethod(OpenHomeAlarm::class, 'ReadAttributeInteger'))->invoke($maintenance, 'MaintenanceResumedAt');
+$nextScheduleTime = $resumedAt + 60;
+$maintenance->TestSetPropertyString('AutomaticArmingSchedules', json_encode([
+    ['Enabled' => true, date('l', $resumedAt) => true, 'Time' => date('H:i', $resumedAt), 'Mode' => 'away'],
+    ['Enabled' => true, date('l', $nextScheduleTime) => true, 'Time' => date('H:i', $nextScheduleTime), 'Mode' => 'away']
+], JSON_THROW_ON_ERROR));
+$executeAutomaticArmingAt = new ReflectionMethod(OpenHomeAlarm::class, 'ExecuteAutomaticArmingAt');
+$executeAutomaticArmingAt->invoke($maintenance, $resumedAt);
+assertControlApi($maintenanceState()['State']['Name'] === 'disarmed', 'The automatic schedule due in the resume minute must not be replayed.');
+$executeAutomaticArmingAt->invoke($maintenance, $nextScheduleTime);
+assertControlApi($maintenanceState()['State']['Name'] === 'armed', 'A subsequent automatic schedule must still arm the installation.');
+$maintenance->Disarm();
+assertControlApi($maintenance->ArmPartition('garage', 'away', 0), 'The garage must be armable after resuming.');
+assertControlApi(
+    $sendMaintenanceEvent($pausedEvent) === 'event_before_resume'
+        && $maintenanceState()['Partitions']['garage']['State']['Name'] === 'armed',
+    'Replaying the paused event after re-arming must not raise an alarm.'
+);
+assertControlApi(
+    $sendMaintenanceEvent(externalAlarmEvent('garage-new-event', 'frigate.garage', time() + 1)) === 'accepted',
+    'A fresh approved event can trigger an alarm once monitoring has resumed.'
+);
+assertControlApi(
+    in_array('maintenance_paused', array_column($maintenanceState()['RecentEvents'], 'Event'), true)
+        && in_array('maintenance_resumed', array_column($maintenanceState()['RecentEvents'], 'Event'), true),
+    'The event history must retain both maintenance transitions.'
 );
 
 fwrite(STDOUT, "OpenHomeAlarm control API checks passed.\n");

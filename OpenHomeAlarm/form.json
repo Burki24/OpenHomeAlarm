@@ -24,6 +24,11 @@
             "code": 205,
             "icon": "error",
             "caption": "Invalid stored runtime state. Open the module debug log for the exact cause before applying the configuration again."
+        },
+        {
+            "code": 206,
+            "icon": "error",
+            "caption": "Invalid external alarm event configuration. Check unique source IDs, enabled alarm partitions and at least one permitted arming mode per enabled source."
         }
     ],
     "elements": [
@@ -122,6 +127,145 @@
         },
         {
             "type": "ExpansionPanel",
+            "caption": "External alarm event interface",
+            "expanded": false,
+            "items": [
+                {
+                    "type": "Label",
+                    "caption": "Receives confirmed alarm events from independent surveillance software such as Frigate or Blue Iris. The interface can only trigger an immediate alarm in an already armed area; it cannot arm, disarm or reconfigure OpenHomeAlarm."
+                },
+                {
+                    "type": "CheckBox",
+                    "name": "ExternalAlarmEventApiEnabled",
+                    "caption": "Enable external alarm event interface"
+                },
+                {
+                    "type": "List",
+                    "name": "ExternalAlarmEventSources",
+                    "caption": "Approved external alarm sources",
+                    "rowCount": 4,
+                    "add": true,
+                    "delete": true,
+                    "form": [
+                        {
+                            "type": "CheckBox",
+                            "name": "Enabled",
+                            "caption": "Enabled"
+                        },
+                        {
+                            "type": "ValidationTextBox",
+                            "name": "SourceID",
+                            "caption": "Source ID",
+                            "validate": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+                        },
+                        {
+                            "type": "ValidationTextBox",
+                            "name": "Name",
+                            "caption": "Display name"
+                        },
+                        {
+                            "type": "Select",
+                            "name": "PartitionID",
+                            "caption": "Alarm partition",
+                            "options": []
+                        },
+                        {
+                            "type": "RowLayout",
+                            "items": [
+                                {
+                                    "type": "CheckBox",
+                                    "name": "ArmHome",
+                                    "caption": "Home"
+                                },
+                                {
+                                    "type": "CheckBox",
+                                    "name": "ArmAway",
+                                    "caption": "Away"
+                                },
+                                {
+                                    "type": "CheckBox",
+                                    "name": "ArmNight",
+                                    "caption": "Night"
+                                }
+                            ]
+                        }
+                    ],
+                    "columns": [
+                        {
+                            "caption": "Enabled",
+                            "name": "Enabled",
+                            "width": "70px",
+                            "add": true,
+                            "edit": {
+                                "type": "CheckBox"
+                            }
+                        },
+                        {
+                            "caption": "Source ID",
+                            "name": "SourceID",
+                            "width": "230px",
+                            "add": "",
+                            "edit": {
+                                "type": "ValidationTextBox",
+                                "validate": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"
+                            }
+                        },
+                        {
+                            "caption": "Display name",
+                            "name": "Name",
+                            "width": "auto",
+                            "add": "",
+                            "edit": {
+                                "type": "ValidationTextBox"
+                            }
+                        },
+                        {
+                            "caption": "Alarm partition",
+                            "name": "PartitionID",
+                            "width": "170px",
+                            "add": "main",
+                            "edit": {
+                                "type": "Select",
+                                "options": []
+                            }
+                        },
+                        {
+                            "caption": "Home",
+                            "name": "ArmHome",
+                            "width": "70px",
+                            "add": false,
+                            "edit": {
+                                "type": "CheckBox"
+                            }
+                        },
+                        {
+                            "caption": "Away",
+                            "name": "ArmAway",
+                            "width": "70px",
+                            "add": true,
+                            "edit": {
+                                "type": "CheckBox"
+                            }
+                        },
+                        {
+                            "caption": "Night",
+                            "name": "ArmNight",
+                            "width": "70px",
+                            "add": false,
+                            "edit": {
+                                "type": "CheckBox"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "type": "Label",
+                    "caption": "Each source ID is unique and maps an external detector to exactly one area. Events are accepted only while that area is armed in one of the selected modes. Events during disarmed or unapproved modes are consumed without triggering later."
+                }
+            ]
+        },
+        {
+            "type": "ExpansionPanel",
             "caption": "View",
             "expanded": false,
             "items": [
@@ -186,6 +330,41 @@
                 },
                 {
                     "type": "ExpansionPanel",
+                    "caption": "Visible dashboard controls",
+                    "expanded": false,
+                    "items": [
+                        {
+                            "type": "Label",
+                            "caption": "Choose which optional controls are shown in the tile and IPSView. Hidden controls do not change alarm rules or configured area defaults."
+                        },
+                        {
+                            "type": "CheckBox",
+                            "name": "ShowEventHistory",
+                            "caption": "Show system log"
+                        },
+                        {
+                            "type": "CheckBox",
+                            "name": "ShowDiagnostics",
+                            "caption": "Show system diagnostics"
+                        },
+                        {
+                            "type": "CheckBox",
+                            "name": "ShowAlarmResponseSelection",
+                            "caption": "Show alarm response selection"
+                        },
+                        {
+                            "type": "CheckBox",
+                            "name": "ShowAutomaticBypassSelection",
+                            "caption": "Show automatic bypass selection"
+                        },
+                        {
+                            "type": "Label",
+                            "caption": "When alarm response selection is hidden, each area's configured default is used. When automatic bypass selection is hidden, triggered sensors are not bypassed from the dashboard."
+                        }
+                    ]
+                },
+                {
+                    "type": "ExpansionPanel",
                     "caption": "Tile view",
                     "expanded": false,
                     "items": [
@@ -203,6 +382,10 @@
                         {
                             "type": "Label",
                             "caption": "Configure optional IPSView HTML output."
+                        },
+                        {
+                            "type": "Label",
+                            "caption": "Turn off IPSView HTML output here if you do not use it. The alarm system and Symcon tile continue to operate."
                         },
                         {
                             "type": "Label",
@@ -348,6 +531,22 @@
                     "form": [
                         "return OHA_GetOptionalActionEditForm($id, $CountdownEndAction);"
                     ]
+                }
+            ]
+        },
+        {
+            "type": "ExpansionPanel",
+            "caption": "Passage release",
+            "expanded": false,
+            "items": [
+                {
+                    "type": "Label",
+                    "caption": "The optional script runs once at the original deadline of an approved passage if the door contact reports closed. Closing the door restores monitoring immediately. The script receives the contact's variable ID as OHA_PASSAGE_SENSOR_ID."
+                },
+                {
+                    "type": "SelectScript",
+                    "name": "PassageEndScript",
+                    "caption": "Script at the end of the passage deadline"
                 }
             ]
         },
@@ -1424,22 +1623,6 @@
                             }
                         },
                         {
-                            "caption": "",
-                            "name": "TriggerValueSelection",
-                            "width": "1px",
-                            "visible": false,
-                            "add": "",
-                            "save": false
-                        },
-                        {
-                            "caption": "",
-                            "name": "TriggerValueManual",
-                            "width": "1px",
-                            "visible": false,
-                            "add": "",
-                            "save": false
-                        },
-                        {
                             "caption": "Block arming",
                             "name": "BlockArming",
                             "width": "120px",
@@ -1876,22 +2059,6 @@
                     }
                 },
                 {
-                    "caption": "",
-                    "name": "TriggerValueSelection",
-                    "width": "1px",
-                    "visible": false,
-                    "add": "",
-                    "save": false
-                },
-                {
-                    "caption": "",
-                    "name": "TriggerValueManual",
-                    "width": "1px",
-                    "visible": false,
-                    "add": "",
-                    "save": false
-                },
-                {
                     "caption": "Home",
                     "name": "ArmHome",
                     "width": "60px",
@@ -1970,7 +2137,7 @@
         },
         {
             "type": "Label",
-            "caption": "Choose whether the selected value itself triggers an alarm or whether every deviation from a known normal value should trigger. Variables without discrete states keep a raw-value input."
+            "caption": "Enter the raw trigger or normal value. When available, the editor shows the matching Symcon display value."
         },
         {
             "type": "Label",
@@ -1978,6 +2145,37 @@
         }
     ],
     "actions": [
+        {
+            "type": "ExpansionPanel",
+            "caption": "External alarm event interface",
+            "expanded": false,
+            "items": [
+                {
+                    "type": "ValidationTextBox",
+                    "name": "ExternalAlarmEventHook",
+                    "caption": "WebHook path",
+                    "enabled": false,
+                    "width": "100%"
+                },
+                {
+                    "type": "ValidationTextBox",
+                    "name": "ExternalAlarmEventToken",
+                    "caption": "Confidential access token",
+                    "enabled": false,
+                    "width": "100%"
+                },
+                {
+                    "type": "Button",
+                    "caption": "Generate new access token",
+                    "confirm": "Generate a new external alarm event token? Existing integrations will stop working until their token is updated.",
+                    "onClick": "OHA_RotateExternalAlarmEventToken($id);"
+                },
+                {
+                    "type": "Label",
+                    "caption": "Local Symcon modules and scripts may call OHA_TriggerExternalAlarmEvent() directly. External software sends the same JSON document by HTTP POST with Content-Type application/json and the token in X-OpenHomeAlarm-Token or Authorization: Bearer."
+                }
+            ]
+        },
         {
             "type": "ExpansionPanel",
             "caption": "Exports and configuration backup",

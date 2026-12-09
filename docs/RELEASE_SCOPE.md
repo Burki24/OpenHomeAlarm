@@ -67,7 +67,36 @@ Der Release umfasst verbindlich:
     zugeordneter Alarmbereich gelöscht oder deaktiviert wurde,
 34. eine je Alarm-Eskalationsaktion wählbare Auslösekategorie für Zuhause,
     Abwesend, Nacht und 24/7; mehrere gleichzeitig aktive Alarmursachen werden
-    ohne doppelte Aktionsausführung zusammengeführt.
+    ohne doppelte Aktionsausführung zusammengeführt,
+35. vier flache Statusvariablen für jeden zusätzlichen Alarmbereich; sichtbare
+    Umbenennungen erhalten Objekt-IDs und Idents, entfernte Bereiche werden
+    neutralisiert und erst nach ausdrücklicher Bestätigung im Instanzformular
+    dauerhaft bereinigt,
+36. eine kompakte, lokal aus der veröffentlichten Frist fortgeschriebene
+    Restzeitanzeige mit Lauflicht an jedem zusätzlichen Bereichsbutton während
+    einer Ein- oder Ausgangsverzögerung; reduzierte Bewegung verwendet einen
+    statischen Warnrahmen.
+37. eine optionale, herstellerneutrale Schnittstelle für bestätigte externe
+    Alarmereignisse mit ausdrücklicher Quellen-, Bereichs- und Modusfreigabe,
+    getrennt versioniertem JSON-Vertrag, token-geschütztem WebHook und
+    persistentem Wiederholungsschutz,
+38. einen frei wählbaren, clientlokal konfigurierten Namen für jedes Kachel-
+    oder IPSView-Bediengerät. Der Name wird bei einer Bedienaktion sowie beim
+    Abschluss oder Abbruch ihrer Ausgangsverzögerung als optionale
+    Zuordnungsinformation in das Ereignisprotokoll übernommen, ist aber weder
+    Gerätekennung noch Authentifizierungs- oder Berechtigungsmerkmal,
+39. zu jedem vorhandenen öffentlichen Scharfschaltbefehl eine getrennte,
+    ausdrücklich mit `WithSource` benannte Variante. Die bisherigen
+    Parameterlisten bleiben kompatibel; die Quellenangabe wird für Start und
+    Abschluss des Scharfschaltvorgangs protokolliert, während einer
+    Ausgangsverzögerung bereichsbezogen und neustartsicher vorgehalten und
+    danach entfernt,
+40. eine auf 200 Einträge begrenzte persistente Sicherheits-Ereignishistorie.
+    Die Gesamtanlagenansicht fasst gleichartige Ereignisse desselben Zeitpunkts
+    und derselben Quelle über mehrere Alarmbereiche zusammen, ohne die
+    bereichsgenauen Rohereignisse oder Exporte zu verändern. Eine Quittierung
+    über `main` löscht nach vollständiger Vorprüfung alle Bereichsgedächtnisse
+    atomar; bereichsbezogene Quittierungen bleiben unabhängig.
 
 Eine Funktion gilt nur dann als Bestandteil des freigegebenen Releases, wenn
 ihre zugehörigen automatisierten Prüfungen und Praxisfälle der
@@ -99,6 +128,10 @@ ihre zugehörigen automatisierten Prüfungen und Praxisfälle der
 - Eine Durchgangsfreigabe gilt nur für einen ausdrücklich freigegebenen Sensor
   im scharfen Bereich. Andere Sensoren und 24/7-Sensoren bleiben aktiv; ein bei
   Fristablauf noch ausgelöster freigegebener Sensor führt unmittelbar zum Alarm.
+- Ein optionales Durchgangsfrist-Skript darf einmalig je Türkontakt zur
+  ursprünglichen Frist starten. Voraussetzung sind ein eindeutig geschlossener
+  Öffnungskontakt und weiterhin scharfe beteiligte Bereiche. Das Schließen
+  beendet die Freigabe und stellt die Überwachung sofort wieder her.
 - Mehrbereichsbefehle werden vollständig vorgeprüft. Ist ein ausgewählter Bereich
   oder Sensor unzulässig, ändert sich keiner der ausgewählten Bereiche.
 - Eine konfigurierte Countdown-Endaktion läuft nach regulärem Ende und
@@ -109,7 +142,33 @@ ihre zugehörigen automatisierten Prüfungen und Praxisfälle der
   bei gemeinsam geschalteten Bereichen nicht pro Bereich
   vervielfacht werden.
 - Alarmgedächtnis, Ereignishistorie, Sperrzeit und laufende Fristen verhalten sich über `ApplyChanges()` und Neustarts wie dokumentiert.
+- Eine Gesamtquittierung über `main` wird vollständig abgelehnt, solange ein
+  Bereich alarmiert oder sein Alarmausgang aktiv ist. Nach dem Ende aller
+  Alarme werden sämtliche Bereichsgedächtnisse gemeinsam gelöscht und genau
+  ein Gesamtanlagenereignis gespeichert.
+- Die Gesamtanlagenansicht verdichtet ausschließlich die sichtbare
+  Ereignisliste. Bereichsansichten, öffentliche Rohhistorie und Exporte
+  behalten jedes einzelne Bereichsereignis.
+- Eine optionale Scharfschaltquelle verändert keine Berechtigung und keinen
+  Schaltweg. Ungültige Quellen werden vor jeder Zustandsänderung abgewiesen;
+  gültige Quellen bleiben nur für den zugehörigen verzögerten Schaltvorgang
+  erhalten. Blockierende Sensoren bleiben als Ablehnungsgrund sichtbar.
 - Fehlende Sensor- oder Störungsvariablen werden sichtbar und sicherheitsgerichtet behandelt.
+- Administratoren können die gesamte Instanz zu Wartungszwecken pausieren. Dazu
+  müssen alle Bereiche unscharf und alle Alarmausgänge zurückgesetzt sein. Die
+  Pause bleibt über Konfigurationsänderungen und Neustarts erhalten und stoppt
+  auch die 24/7-Überwachung. Beim Fortsetzen werden die aktuellen Eingänge
+  geprüft. Das Alarmgedächtnis bleibt beim Wechsel erhalten.
+- Externe Alarmereignisse können ausschließlich einen bereits scharfen,
+  freigegebenen Bereich unmittelbar in Alarm versetzen. Ereignisse aus
+  unbekannten/deaktivierten Quellen, unscharfen Bereichen, nicht freigegebenen
+  Modi, außerhalb des Zeitfensters oder mit bereits verarbeiteter Ereignis-ID
+  verändern den Alarmzustand nicht.
+- Ein bei unscharfem Bereich oder nicht freigegebenem Modus empfangenes externes
+  Ereignis darf nach einer späteren Scharfschaltung nicht nachträglich auslösen.
+- Wiederholungsschutz und Quellenzuordnung bleiben über `ApplyChanges()` und
+  Neustarts erhalten; ein externer Absender kann weder scharf-/unscharfschalten
+  noch die Instanzkonfiguration verändern.
 
 ### Bedienung
 
@@ -117,12 +176,27 @@ ihre zugehörigen automatisierten Prüfungen und Praxisfälle der
 - Alle sichtbaren Befehle liefern einen eindeutigen Erfolg oder eine verständliche Ablehnung, ohne einen unzulässigen Zwischenzustand zu hinterlassen.
 - Die HTML-SDK-Kachel bleibt auf Desktop- und kleinen mobilen Darstellungen vollständig bedienbar.
 - IPSView akzeptiert ausschließlich den vorgesehenen WebHook, gültige Token, POST und freigegebene Aktionen.
+- Ein in Kachel oder IPSView vergebener Bediengerätename bleibt auf den
+  jeweiligen Client und die jeweilige OpenHomeAlarm-Instanz begrenzt. Ein
+  fehlender, ungültiger oder nicht speicherbarer Name darf keine Alarmaktion
+  blockieren. Eine für den Abschluss der Ausgangsverzögerung temporär
+  persistierte Zuordnung bleibt bereichsbezogen, übersteht einen Neustart und
+  wird nach Abschluss, Abbruch oder einem anderen Zustandswechsel entfernt.
+- Der externe Alarmereignis-WebHook akzeptiert ausschließlich aktivierte
+  Instanzen, POST mit JSON, einen gültigen instanzbezogenen Schlüssel und den
+  dokumentierten Ereignisvertrag.
 
 ### Sicherheit und Datenschutz
 
 - Der Unscharfschaltcode erscheint weder in Statusvariablen noch in Bedienzustand, Debug-Ausgaben oder Ereignishistorie.
+- Der vom Client selbst angegebene Bediengerätename ist ausdrücklich
+  nicht vertrauenswürdig und darf niemals Codeschutz, WebHook-Token oder
+  andere Berechtigungsprüfungen ersetzen.
 - Ein falscher oder während einer Sperre eingegebener Code verändert den Alarmzustand nicht.
 - Deaktivierte IPSView-Ausgabe darf keinen weiter nutzbaren Bedien-WebHook hinterlassen.
+- Eine deaktivierte externe Alarmereignis-Schnittstelle nimmt keine Ereignisse
+  an. Ihr Zugangsschlüssel erscheint weder in öffentlichen Statusabfragen,
+  Debug-Ausgaben noch Konfigurationssicherungen.
 - Ohne ausdrücklich aktivierte direkte Pushover-Benachrichtigung baut das Modul
   keine ausgehenden externen Netzwerkverbindungen auf. Bei aktivierter
   Pushover-Funktion werden die dokumentierten Zugangsdaten und Alarmmeldungen
@@ -167,6 +241,10 @@ nachgewiesen.
 ### Öffentliche Schnittstellen
 
 - Die dokumentierten `OHA_*`-Funktionen und `ApiVersion` 3 bilden den öffentlichen Vertrag des aktuellen Release-Kandidaten.
+- Die externe Alarmereignis-Schnittstelle verwendet unabhängig davon
+  `ApiVersion` 1. Versionsnummern werden nur bei inkompatiblen Änderungen von
+  Struktur oder Semantik erhöht; additive optionale Felder bleiben innerhalb
+  derselben Version und müssen von Clients ignoriert werden können.
 - Änderungen an Parametern, Rückgabewerten, maschinenlesbaren Namen oder gespeicherten Eigenschaften benötigen eine dokumentierte Migration oder eine neue API-Hauptversion.
 - Bestehende Instanzkonfigurationen dürfen durch ein kompatibles Update nicht stillschweigend umgedeutet werden.
 

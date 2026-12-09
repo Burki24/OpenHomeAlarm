@@ -99,8 +99,20 @@ assertVisualization(
 );
 assertVisualization(
     str_contains($javascript, 'const ohaVisualization = window.SYMC_VISUALIZATION')
+        && str_contains($javascript, 'const ohaOptions = ohaVisualization.options')
         && str_contains($javascript, 'let ohaState = ohaVisualization.state ?? null;'),
     'The application must initialize from the shared visualization bootstrap.'
+);
+assertVisualization(
+    str_contains($module, "private const PROPERTY_SHOW_EVENT_HISTORY = 'ShowEventHistory';")
+        && str_contains($module, "private const PROPERTY_SHOW_DIAGNOSTICS = 'ShowDiagnostics';")
+        && str_contains($module, "private const PROPERTY_SHOW_ALARM_RESPONSE_SELECTION = 'ShowAlarmResponseSelection';")
+        && str_contains($module, "private const PROPERTY_SHOW_AUTOMATIC_BYPASS_SELECTION = 'ShowAutomaticBypassSelection';")
+        && str_contains($module, "'showEventHistory'")
+        && str_contains($module, "'showDiagnostics'")
+        && str_contains($module, "'showAlarmResponseSelection'")
+        && str_contains($module, "'showAutomaticBypassSelection'"),
+    'Dashboard visibility settings must be registered and delivered to both visualization variants.'
 );
 assertVisualization(str_contains($javascript, 'function handleMessage(data)'), 'HTML-SDK handleMessage must be implemented.');
 assertVisualization(
@@ -237,6 +249,18 @@ assertVisualization(
     'Each area pill must distinguish the displayed area from its independent shared-arming selection.'
 );
 assertVisualization(
+    str_contains($javascript, 'partition.ID !== state.DefaultPartition')
+        && str_contains($javascript, "countdown.className = 'oha-partition-countdown';")
+        && str_contains($javascript, 'countdown.dataset.partitionCountdownDeadline')
+        && str_contains($javascript, 'function ohaRefreshPartitionCountdownDisplays()')
+        && str_contains($javascript, "control.dataset.countdownActive = remaining > 0 ? 'true' : 'false';")
+        && str_contains($css, '.oha-partition-control[data-countdown-active="true"]::before')
+        && str_contains($css, 'conic-gradient(')
+        && str_contains($css, 'animation: oha-partition-countdown-orbit 1.35s linear infinite;')
+        && preg_match('/@media \(prefers-reduced-motion: reduce\).*?\.oha-partition-control\[data-countdown-active="true"\]::before.*?animation: none;/s', $css) === 1,
+    'Non-main area countdowns must show a locally updated compact remaining time and an accessible reduced-motion countdown border.'
+);
+assertVisualization(
     str_contains($javascript, "ohaRequestPartitionAction('DisarmPartitionWithCode', code);")
         && str_contains($module, "case 'DisarmPartitionWithCode':")
         && str_contains($module, '$this->DisarmPartitionWithCode($Value[\'PartitionID\'], $Value[\'Value\'])'),
@@ -343,26 +367,67 @@ assertVisualization(
     'Sensor operations and recent security events must be rendered from the backend control state.'
 );
 assertVisualization(
-    str_contains($module, '$interaction = $this->ExecuteVisualizationAction($Ident, $Value);')
+    str_contains($module, '$action = $this->DecodeVisualizationActionEnvelope($Value);')
+        && str_contains($module, '$interaction = $this->ExecuteVisualizationActionForClient(')
         && str_contains($module, '$this->PublishVisualizationState($interaction);')
         && !str_contains($module, 'if ($Ident === \'RefreshVisualization\' || $interaction !== null)'),
     'Every native visualization action must publish its final state so newly appended history entries appear immediately.'
 );
 assertVisualization(
-    str_contains($javascript, 'const recentEvents = Array.isArray(state.RecentEvents)')
+    str_contains($javascript, 'const recentEvents = partition.ID === fallbackID')
+        && str_contains($javascript, '? (Array.isArray(state.RecentEventsSummary) ? state.RecentEventsSummary : [])')
+        && str_contains($javascript, ': (Array.isArray(partition.RecentEvents) ? partition.RecentEvents : [])')
         && str_contains($javascript, 'RecentEvents: recentEvents')
+        && str_contains($javascript, 'Alarm: partition.ID === fallbackID ? state.Alarm : partition.Alarm')
+        && str_contains($javascript, 'Capabilities: partition.ID === fallbackID ? state.Capabilities : partition.Capabilities')
         && str_contains($javascript, 'ohaSystemEventTypes.has(event.Event)')
         && str_contains($javascript, "ohaTranslate('System')")
         && str_contains($javascript, 'ohaPartitionName(event.PartitionID, state)')
-        && str_contains($javascript, 'stepName !== \'\' && stepName === actionName ? actionName : source')
+        && str_contains($javascript, "ohaTranslate('Event source')")
         && str_contains($javascript, 'ohaEventSource(event)')
+        && str_contains($javascript, 'ohaEventPartitionCount(event)')
         && str_contains($javascript, "join(': ')"),
-    'The system log must use global events, label their scope and collapse legacy duplicate action names.'
+    'The system log must use summarized complete-system events for main, area-specific raw events elsewhere and visibly label event sources.'
 );
 assertVisualization(
-    str_contains($module, 'private const RECENT_EVENT_DISPLAY_LIMIT = 20;')
-        && substr_count($module, 'self::RECENT_EVENT_DISPLAY_LIMIT') === 2,
-    'The shared control state must expose the latest 20 global and partition-specific events.'
+    str_contains($javascript, "panel.hidden = !ohaOptionEnabled('showEventHistory') || events.length === 0;")
+        && str_contains($javascript, "panel.hidden = !ohaOptionEnabled('showDiagnostics') || items.length === 0;")
+        && str_contains($javascript, "ohaOptionEnabled('showAlarmResponseSelection')")
+        && str_contains($javascript, "ohaOptionEnabled('showAutomaticBypassSelection')")
+        && str_contains($javascript, "delivery.dataset.selection = 'default';")
+        && str_contains($javascript, "bypass.dataset.enabled = 'false';"),
+    'Hidden dashboard controls must disappear without retaining an invisible arming override.'
+);
+assertVisualization(
+    str_contains($javascript, 'OpenHomeAlarm.SelectedPartition.${Number(ohaOptions.instanceId)}')
+        && str_contains($javascript, 'function ohaReadStoredPartitionID()')
+        && str_contains($javascript, 'function ohaStoreSelectedPartitionID(partitionID)')
+        && str_contains($javascript, 'ohaStoreSelectedPartitionID(ohaSelectedPartitionID);'),
+    'The last displayed partition must be retained per module instance on the local client.'
+);
+assertVisualization(
+    str_contains($javascript, 'OpenHomeAlarm.ClientName.${Number(ohaOptions.instanceId)}')
+        && str_contains($javascript, 'function ohaReadStoredClientName()')
+        && str_contains($javascript, 'function ohaStoreClientName(clientName)')
+        && str_contains($html, 'id="clientNameTileButton"')
+        && str_contains($javascript, 'function ohaNativeActionEnvelope(value)')
+        && str_contains($javascript, "Transport: 'openhomealarm-visualization'")
+        && str_contains($javascript, 'requestAction(ident, ohaNativeActionEnvelope(value));')
+        && str_contains($module, 'DecodeVisualizationActionEnvelope($Value)')
+        && str_contains($javascript, 'function ohaEventClientName(event)')
+        && str_contains($javascript, "ohaTranslate('Operating device')")
+        && str_contains($javascript, 'ohaEventClientName(event)'),
+    'Tile and IPSView operating-device names must remain local per instance, cross the appropriate transport and appear separately from event sources.'
+);
+assertVisualization(
+    strpos($html, 'id="clientNameTileButton"') < strpos($html, 'id="refreshButton"'),
+    'The tile operating-device settings button must appear directly before the refresh button.'
+);
+assertVisualization(
+    str_contains($module, 'private const EVENT_HISTORY_LIMIT = 200;')
+        && str_contains($module, 'private const RECENT_EVENT_DISPLAY_LIMIT = 200;')
+        && substr_count($module, 'self::RECENT_EVENT_DISPLAY_LIMIT') === 3,
+    'The persistent history and shared control state must expose up to 200 global and partition-specific events.'
 );
 assertVisualization(
     str_contains($javascript, 'button.dataset.operationValue = String(value);')
@@ -371,11 +436,17 @@ assertVisualization(
     'Partition sensor operations must forward their complete JSON payload instead of reducing it to a boolean.'
 );
 assertVisualization(
-    str_contains($module, "'Diagnostics'      => \$diagnostics")
+    preg_match('/\x27Diagnostics\x27\s*=>\s*\$diagnostics/', $module) === 1
         && str_contains($javascript, 'const items = Array.isArray(diagnostics?.Items) ? diagnostics.Items : [];')
         && str_contains($javascript, 'ohaRenderDiagnostics(selectedState);')
         && str_contains($css, '.oha-diagnostic-row[data-status="missing"]'),
     'Native and IPSView dashboards must render the shared diagnostics payload and highlight unavailable inputs.'
+);
+assertVisualization(
+    str_contains($javascript, 'ohaState.MaintenancePaused')
+        && str_contains($javascript, "ohaTranslate('Monitoring is paused for all areas. This includes 24/7 sensors and fault inputs.')")
+        && str_contains($css, '.oha-shell[data-state="maintenance"] .oha-hero'),
+    'Both dashboards must display the maintenance warning from the shared control state.'
 );
 assertVisualization(
     str_contains($javascript, 'function ohaDiagnosticProblemCount(items)')
@@ -486,6 +557,7 @@ assertVisualization(
     str_contains($javascript, 'function ohaStartCountdownDisplay(state)')
         && str_contains($javascript, 'Number(state.Delay?.Deadline)')
         && str_contains($javascript, 'ohaCountdownDeadlineMilliseconds - Date.now()')
+        && str_contains($javascript, 'ohaRefreshPartitionCountdownDisplays();')
         && str_contains($javascript, "document.addEventListener('visibilitychange', ohaRefreshVisibleCountdown)"),
     'The visible countdown must advance locally from the backend deadline and resynchronize after iOS visibility changes.'
 );
@@ -521,6 +593,8 @@ foreach ([
     'Bypass once',
     'Sensor management',
     'System log',
+    'Event source',
+    'areas',
     'Recent activity',
     'System diagnostics',
     'Inputs and communication',

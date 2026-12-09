@@ -19,13 +19,17 @@
         function blur() {
             const active = document.activeElement;
             // Focusing our child iframe is not leaving this visualization.
-            if (active && active.tagName === 'IFRAME' && children.has(active.contentWindow)
+            if (active && active.tagName === 'IFRAME' && active.name === channel && children.has(active.contentWindow)
                 && typeof document.hasFocus === 'function' && document.hasFocus()) return;
             clearPointer();
         }
         function sendParent(type, x, y) {
             try {
-                if (environment.parent && environment.parent !== environment) environment.parent.postMessage([channel, type, x, y], '*');
+                // Only an owned loader sets this browsing-context name. Foreign
+                // hosts may interpret every postMessage as their own protocol.
+                if (environment.name === channel && environment.parent && environment.parent !== environment) {
+                    environment.parent.postMessage([channel, type, x, y], '*');
+                }
             } catch (_) { /* A host without a frame bridge keeps local interaction. */ }
         }
         function rememberPointer(event) {
@@ -55,20 +59,31 @@
             if (event.stopImmediatePropagation) event.stopImmediatePropagation();
             else if (event.stopPropagation) event.stopPropagation();
         }
-        function scroll(event, target) {
+        function scroll(event, target, axes = {x: true, y: true}) {
             if (!target || event.ctrlKey || event.metaKey) return false;
             const movement = delta(event, target);
             if (!movement.deltaX && !movement.deltaY) return false;
-            target.scrollLeft += movement.deltaX;
-            target.scrollTop += movement.deltaY;
+            const left = target.scrollLeft, top = target.scrollTop;
+            if (axes.x) target.scrollLeft += movement.deltaX;
+            if (axes.y) target.scrollTop += movement.deltaY;
+            // Browsers clamp positions, including negative RTL scrollLeft.
+            // Only the element that really moved may consume this wheel.
+            if (target.scrollLeft === left && target.scrollTop === top) return false;
             consume(event);
             return true;
         }
         function scrollable(target) {
-            if (!target || !target.tagName || typeof environment.getComputedStyle !== 'function') return false;
+            if (!target || !target.tagName || typeof environment.getComputedStyle !== 'function') return null;
             const style = environment.getComputedStyle(target);
-            return ((target.scrollHeight > target.clientHeight) && /auto|scroll|overlay/.test(style.overflowY))
-                || ((target.scrollWidth > target.clientWidth) && /auto|scroll|overlay/.test(style.overflowX));
+            const viewport = target === document.scrollingElement;
+            const bodyStyle = viewport && document.body ? environment.getComputedStyle(document.body) : null;
+            const allowed = axis => {
+                let overflow = style['overflow' + axis];
+                if (viewport && overflow === 'visible' && bodyStyle) overflow = bodyStyle['overflow' + axis];
+                return /^(auto|scroll|overlay)$/.test(overflow) || (viewport && overflow === 'visible');
+            };
+            const axes = {x: target.scrollWidth > target.clientWidth && allowed('X'), y: target.scrollHeight > target.clientHeight && allowed('Y')};
+            return axes.x || axes.y ? axes : null;
         }
         function resolve(event) {
             if (event.clientX === 0 && event.clientY === 0 && pointer && typeof document.elementFromPoint === 'function') {
@@ -90,7 +105,7 @@
             let target = resolve(event);
             const hit = target;
             while (target && target !== document) {
-                if (target.tagName === 'IFRAME' && children.has(target.contentWindow)) {
+                if (target.tagName === 'IFRAME' && target.name === channel && children.has(target.contentWindow)) {
                     const p = point(event), box = target.getBoundingClientRect();
                     if (finite(p.clientX) && finite(p.clientY) && box.width > 0 && box.height > 0) {
                         if (p.clientX < box.left || p.clientX > box.left + box.width || p.clientY < box.top || p.clientY > box.top + box.height) return false;
@@ -101,7 +116,8 @@
                         return true;
                     }
                 }
-                if (scrollable(target)) return scroll(event, target);
+                const axes = scrollable(target);
+                if (axes && scroll(event, target, axes)) return true;
                 const handler = regions.get(target);
                 if (handler) {
                     const position = point(event), movement = delta(event, target);
@@ -110,6 +126,8 @@
                         preventDefault() { prevented = true; }, stopPropagation() {}};
                     if (handler(normalized) === true || prevented) { consume(event); return true; }
                 }
+                // Inner lists may hand off to their dialog, never behind it.
+                if (target.tagName === 'DIALOG' && target.open) { consume(event); return true; }
                 target = target.parentElement;
             }
             // Let existing chart/component handlers receive corrected native input.
@@ -130,7 +148,7 @@
             const [, type, x, y, deltaX, deltaY] = data;
             // Only the actual direct parent or an opted-in direct child may send UI input.
             if (environment.parent && event.source === environment.parent && environment.parent !== environment) {
-                if (type !== 'wheel' || !finite(x) || !finite(y) || x < 0 || x > 1 || y < 0 || y > 1
+                if (environment.name !== channel || type !== 'wheel' || !finite(x) || !finite(y) || x < 0 || x > 1 || y < 0 || y > 1
                     || !finite(deltaX) || !finite(deltaY) || Math.abs(deltaX) > 100000 || Math.abs(deltaY) > 100000) return;
                 handle({type: 'wheel', clientX: x * environment.innerWidth, clientY: y * environment.innerHeight,
                     deltaX: deltaX, deltaY: deltaY, deltaMode: 0});
@@ -138,7 +156,7 @@
             }
             const frame = typeof document.querySelectorAll === 'function'
                 ? Array.from(document.querySelectorAll('iframe')).find(item => item.contentWindow === event.source) : null;
-            if (!frame) return;
+            if (!frame || frame.name !== channel) return;
             if (type === 'ready') children.add(event.source);
             if (type === 'pointer' && children.has(event.source) && finite(x) && finite(y) && x >= 0 && x <= 1 && y >= 0 && y <= 1) {
                 const box = frame.getBoundingClientRect();
