@@ -53,16 +53,22 @@ for (const mode of ['tile', 'ipsview']) {
     vm.runInContext('ohaRenderDiagnostics(ohaSelectedState(state)); ohaRenderEventHistory(ohaSelectedState(state));', context);
 
     assert.equal(elements.get('diagnosticsCount').textContent, '1 problem', mode);
-    assert.equal(elements.get('diagnosticsTriggeredCount').textContent, 'Triggered sensors: 1', mode);
-    assert.equal(elements.get('diagnosticsDisabledCount').textContent, 'Disabled sensors: 1', mode);
+    assert.equal(elements.get('diagnosticsTriggeredCount').textContent, '1', mode);
+    assert.equal(elements.get('diagnosticsDisabledCount').textContent, '1', mode);
+    assert.equal(elements.get('diagnosticsTriggeredBadge')['aria-label'], 'Triggered sensors: 1', mode);
+    assert.equal(elements.get('diagnosticsDisabledBadge')['aria-label'], 'Disabled sensors: 1', mode);
+    assert.equal(elements.get('diagnosticsTriggeredBadge').dataset.active, 'true', mode);
     const details = elements.get('eventHistoryList').children.map((row) => row.children[1].children[1].textContent);
     assert.match(details[0], /:42\b/, mode);
     assert.match(details[1], /:57\b/, mode);
 
     vm.runInContext('ohaSelectedPartitionID = "garage"; ohaRenderDiagnostics(ohaSelectedState(state));', context);
     assert.equal(elements.get('diagnosticsCount').textContent, 'No problems', mode);
-    assert.equal(elements.get('diagnosticsTriggeredCount').textContent, 'Triggered sensors: 0', mode);
-    assert.equal(elements.get('diagnosticsDisabledCount').textContent, 'Disabled sensors: 0', mode);
+    assert.equal(elements.get('diagnosticsTriggeredCount').textContent, '0', mode);
+    assert.equal(elements.get('diagnosticsDisabledCount').textContent, '0', mode);
+    assert.equal(elements.get('diagnosticsTriggeredBadge').title, 'Triggered sensors: 0', mode);
+    assert.equal(elements.get('diagnosticsDisabledBadge').title, 'Disabled sensors: 0', mode);
+    assert.equal(elements.get('diagnosticsTriggeredBadge').dataset.active, 'false', mode);
 }
 
 console.log('OpenHomeAlarm dashboard diagnostics and event time checks passed.');

@@ -1477,8 +1477,11 @@ Die Diagnoseansicht führt alle konfigurierten Sensoren und Störungseingänge m
 
 Die Diagnose kann im Instanzformular unter **Exporte und Konfigurationssicherung** oder mit `OHA_ExportDiagnostics()` als JSON beziehungsweise CSV heruntergeladen werden. JSON enthält den vollständigen Snapshot einschließlich Zusammenfassung und Erstellungszeitpunkt. CSV enthält pro Eingang eine maschinenlesbare Zeile in derselben Reihenfolge wie die Diagnoseansicht. Rohwerte, Unscharfschaltcodes und andere Geheimnisse sind nicht Bestandteil des Diagnoseexports.
 
-In Kachel und IPSView zeigt der Diagnosekopf eigene Zähler für ausgelöste
-und deaktivierte Sensoren in der aktuellen Bereichsansicht. Als deaktiviert
+In Kachel und IPSView zeigt der Diagnosekopf kompakte Zähler für die aktuelle
+Bereichsansicht. Ein Pulssymbol steht für ausgelöste Sensoren und wird bei
+mindestens einer Auslösung rot hervorgehoben. Das durchgestrichene Auge auf
+grauem Hintergrund steht für deaktivierte Sensoren. Die vollständigen
+Beschriftungen sind als Kurzinfo und für Screenreader verfügbar. Als deaktiviert
 gelten auch Sensoren, die keinem Scharfmodus zugeordnet und nicht 24/7 aktiv
 sind. Die Problemanzeige zählt fehlende oder nicht auswertbare Eingänge und
 ausgelöste Störungseingänge. Unter **Letzte Ereignisse** im Systemprotokoll

@@ -4,6 +4,10 @@
 
 ## Korrigiert
 
+- Die Sensorzähler im Diagnosekopf von Kachel und IPSView sind auf Tablets
+  platzsparend als Symbol mit Zahl dargestellt. Rot hebt ausgelöste Sensoren
+  hervor. Grau kennzeichnet deaktivierte Sensoren.
+
 - Sensoren und Störungseingänge verwenden im Editor durchgängig Rohwerte.
   Symcon-Beschriftungen erscheinen als Vorschau zum eingegebenen Wert.
   Intervalldarstellungen können den eingetragenen Wert dadurch nicht mehr

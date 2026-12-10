@@ -1208,10 +1208,17 @@ function ohaRenderDiagnostics(state) {
 
     const triggeredSensors = items.filter((item) => item.Kind === 'sensor' && item.Status === 'triggered').length;
     const disabledSensors = items.filter((item) => item.Kind === 'sensor' && item.Status === 'disabled').length;
-    document.getElementById('diagnosticsTriggeredCount').textContent =
-        ohaTranslate('Triggered sensors: %s').replace('%s', String(triggeredSensors));
-    document.getElementById('diagnosticsDisabledCount').textContent =
-        ohaTranslate('Disabled sensors: %s').replace('%s', String(disabledSensors));
+    for (const [prefix, count, caption] of [
+        ['diagnosticsTriggered', triggeredSensors, 'Triggered sensors: %s'],
+        ['diagnosticsDisabled', disabledSensors, 'Disabled sensors: %s']
+    ]) {
+        const label = ohaTranslate(caption).replace('%s', String(count));
+        const badge = document.getElementById(prefix + 'Badge');
+        badge.setAttribute('aria-label', label);
+        badge.title = label;
+        badge.dataset.active = String(count > 0);
+        document.getElementById(prefix + 'Count').textContent = String(count);
+    }
 
     for (const item of items) {
         const row = document.createElement('div');
