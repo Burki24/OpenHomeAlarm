@@ -226,6 +226,11 @@ function assertDisarmCode(bool $condition, string $message): void
     }
 }
 
+function containsDisarmCode(string $output, string $code): bool
+{
+    return preg_match('/(?<![0-9])' . preg_quote($code, '/') . '(?![0-9])/', $output) !== 0;
+}
+
 require_once dirname(__DIR__) . '/OpenHomeAlarm/module.php';
 
 $instance = new OpenHomeAlarm();
@@ -243,8 +248,14 @@ assertDisarmCode(
     $instance->TestWrittenValues() === [],
     'A wrong disarm code must not change Mode or State.'
 );
+// The time-derived debug correlation ID can contain the same digits as a code.
+$debugOutput = preg_replace(
+    '/("Vorgang"\s*:\s*")oha-[0-9a-f]{13}(")/',
+    '$1$2',
+    implode("\n", $instance->TestDebugMessages())
+);
 assertDisarmCode(
-    !str_contains(implode("\n", $instance->TestDebugMessages()), '9999'),
+    is_string($debugOutput) && !containsDisarmCode($debugOutput, '9999'),
     'The submitted disarm code must never be written to debug output.'
 );
 assertDisarmCode(
@@ -299,7 +310,7 @@ assertDisarmCode(
     'The control API must expose the active lockout without exposing a code.'
 );
 assertDisarmCode(
-    !str_contains(json_encode($lockedControlState, JSON_THROW_ON_ERROR), '2468'),
+    !containsDisarmCode(json_encode($lockedControlState, JSON_THROW_ON_ERROR), '2468'),
     'The control API must never expose the configured disarm code.'
 );
 $lockedEvents = json_decode($lockedInstance->GetEventHistory(), true, 512, JSON_THROW_ON_ERROR);
@@ -375,7 +386,7 @@ assertDisarmCode(
     'A successful named-user disarm must record only the user name.'
 );
 assertDisarmCode(
-    !str_contains(json_encode($userEvents, JSON_THROW_ON_ERROR), '1357'),
+    !containsDisarmCode(json_encode($userEvents, JSON_THROW_ON_ERROR), '1357'),
     'A named user code must never be stored in event history.'
 );
 
