@@ -1280,7 +1280,8 @@ html:not(.oha-ipsview) .oha-shell {
     white-space: nowrap;
 }
 
-.oha-operation-count[data-problems="true"] {
+.oha-operation-count[data-problems="true"],
+.oha-diagnostics-sensor-count[data-status="triggered"][data-active="true"] {
     background: var(--oha-danger-soft);
     color: var(--oha-danger);
 }
@@ -1290,6 +1291,41 @@ html:not(.oha-ipsview) .oha-shell {
     flex: 0 0 auto;
     align-items: center;
     gap: 6px;
+}
+
+.oha-diagnostics-head,
+.oha-diagnostics-counts {
+    flex-wrap: wrap;
+}
+
+.oha-diagnostics-head {
+    gap: 6px 8px;
+}
+
+.oha-diagnostics-head > :first-child {
+    flex: 1 1 min-content;
+}
+
+.oha-diagnostics-counts {
+    max-width: 100%;
+    justify-content: flex-end;
+    margin-inline-start: auto;
+}
+
+.oha-diagnostics-sensor-counts,
+.oha-diagnostics-sensor-count {
+    display: inline-flex;
+    gap: 4px;
+}
+
+.oha-diagnostics-sensor-count {
+    justify-content: center;
+    font-variant-numeric: tabular-nums;
+}
+
+.oha-diagnostics-sensor-count[data-status="disabled"] {
+    background: var(--oha-control-inactive);
+    color: var(--oha-text-inactive);
 }
 
 .oha-operation-list,

@@ -4690,7 +4690,8 @@ class OpenHomeAlarm extends IPSModuleStrict
                     $variableID,
                     $triggerValue,
                     $triggerValueCaption,
-                    'OHA_UpdateSensorTriggerValueForm($id, $VariableID, $TriggerValue);'
+                    'OHA_UpdateSensorTriggerValueForm',
+                    'OHA_SetSensorTriggerValue'
                 ),
                 [
                     'type'    => 'CheckBox',
@@ -5278,7 +5279,8 @@ class OpenHomeAlarm extends IPSModuleStrict
                     $variableID,
                     $triggerValue,
                     'Raw comparison value',
-                    'OHA_UpdateFaultTriggerValueForm($id, $VariableID, $TriggerValue);'
+                    'OHA_UpdateFaultTriggerValueForm',
+                    'OHA_SetFaultTriggerValue'
                 ),
                 [
                     'type'    => 'CheckBox',
@@ -10644,10 +10646,12 @@ HTML;
         int $variableID,
         string $triggerValue,
         string $caption,
-        string $onChange
+        string $updateForm,
+        string $setRawValue
     ): array {
         $hasVariable = $this->IsExistingVariable($variableID);
         $displayValue = $this->FormatTriggerValueCaption($variableID, $triggerValue);
+        $options = $this->CreateRawTriggerValueOptions($variableID);
 
         return [
             [
@@ -10656,13 +10660,25 @@ HTML;
                 'caption'  => $this->Translate($caption),
                 'value'    => $triggerValue,
                 'visible'  => $hasVariable,
-                'onChange' => $onChange
+                'onChange' => $updateForm . '($id, $VariableID, $TriggerValue);'
             ],
             [
                 'type'    => 'Label',
                 'name'    => 'TriggerValueDisplay',
                 'caption' => $displayValue,
                 'visible' => $displayValue !== ''
+            ],
+            [
+                'type'     => 'Select',
+                'name'     => 'TriggerValueSuggestion',
+                'caption'  => $this->Translate('Known raw values'),
+                'options'  => $options,
+                'value'    => '',
+                'visible'  => count($options) > 1,
+                'onChange' => 'if (str_starts_with($TriggerValueSuggestion, "raw:")) {'
+                    . ' $raw = substr($TriggerValueSuggestion, 4); '
+                    . $setRawValue . '($id, $raw); '
+                    . $updateForm . '($id, $VariableID, $raw); }'
             ],
             [
                 'type'    => 'Label',
@@ -10681,6 +10697,10 @@ HTML;
         $this->UpdateFormField('TriggerValueHint', 'visible', !$hasVariable);
         $this->UpdateFormField('TriggerValueDisplay', 'caption', $displayValue);
         $this->UpdateFormField('TriggerValueDisplay', 'visible', $displayValue !== '');
+        $options = $this->CreateRawTriggerValueOptions($variableID);
+        $this->UpdateFormField('TriggerValueSuggestion', 'options', json_encode($options, JSON_THROW_ON_ERROR));
+        $this->UpdateFormField('TriggerValueSuggestion', 'value', '');
+        $this->UpdateFormField('TriggerValueSuggestion', 'visible', count($options) > 1);
     }
 
     private function FormatTriggerValueCaption(int $variableID, string $triggerValue): string
@@ -10690,6 +10710,13 @@ HTML;
             return '';
         }
 
+        $formatted = $this->GetRawTriggerValueLabel($variableID, $variableType, $triggerValue);
+
+        return $formatted === '' ? '' : sprintf($this->Translate('Symcon display value: %s'), $formatted);
+    }
+
+    private function GetRawTriggerValueLabel(int $variableID, int $variableType, string $triggerValue): string
+    {
         $rawValue = AlarmTriggerValue::parse($variableType, $triggerValue);
         if ($rawValue === null || (is_float($rawValue) && !is_finite($rawValue))) {
             return '';
@@ -10706,7 +10733,117 @@ HTML;
             return '';
         }
 
-        return sprintf($this->Translate('Symcon display value: %s'), $formatted);
+        return $formatted;
+    }
+
+    /** @return list<array{caption:string,value:string}> */
+    private function CreateRawTriggerValueOptions(int $variableID): array
+    {
+        $options = [['caption' => $this->Translate('Select a value to copy'), 'value' => '']];
+        $variable = $this->GetSymconVariable($variableID);
+        $variableType = $variable['VariableType'] ?? null;
+        if (!is_int($variableType)) {
+            return $options;
+        }
+
+        $knownValues = $variableType === 0 ? [false, true] : $this->ReadKnownTriggerValues($variableID, $variable);
+        $seen = [];
+        foreach ($knownValues as $value) {
+            if (is_float($value) && !is_finite($value)) {
+                continue;
+            }
+            $raw = AlarmTriggerValue::toStorageString($value, $variableType);
+            if ($raw === null || isset($seen[$raw]) || AlarmTriggerValue::parse($variableType, $raw) === null) {
+                continue;
+            }
+
+            $seen[$raw] = true;
+            $label = $this->GetRawTriggerValueLabel($variableID, $variableType, $raw);
+            $caption = $raw === '' ? $this->Translate('Empty string') : $raw;
+            $options[] = [
+                'caption' => $label === '' ? $caption : $caption . ' – ' . $label,
+                'value'   => 'raw:' . $raw
+            ];
+        }
+
+        return $options;
+    }
+
+    /**
+     * @param array<string,mixed> $variable
+     *
+     * @return list<mixed>
+     */
+    private function ReadKnownTriggerValues(int $variableID, array $variable): array
+    {
+        try {
+            $presentation = @IPS_GetVariablePresentation($variableID);
+            $options = $this->DecodeTriggerPresentationList($presentation['OPTIONS'] ?? null);
+            if ($options !== []) {
+                return array_column($options, 'Value');
+            }
+            if ($presentation['INTERVALS_ACTIVE'] ?? true) {
+                $intervals = $this->DecodeTriggerPresentationList($presentation['INTERVALS'] ?? null);
+                if ($intervals !== []) {
+                    return $this->ReadTriggerIntervalValues($intervals, $variable['VariableType']);
+                }
+            }
+            $profile = $presentation['PROFILE'] ?? '';
+            if ($presentation === []) {
+                $profile = ($variable['VariableCustomProfile'] ?? '') ?: ($variable['VariableProfile'] ?? '');
+            }
+            if (is_string($profile) && $profile !== '') {
+                $associations = @IPS_GetVariableProfile($profile)['Associations'] ?? [];
+
+                return array_column($associations, 'Value');
+            }
+        } catch (Throwable) {
+        }
+
+        return [];
+    }
+
+    /** @return list<mixed> */
+    private function DecodeTriggerPresentationList(mixed $value): array
+    {
+        $list = is_string($value) ? json_decode($value, true) : $value;
+
+        return is_array($list) && array_is_list($list) ? $list : [];
+    }
+
+    /**
+     * @param list<mixed> $intervals
+     *
+     * @return list<int|float>
+     */
+    private function ReadTriggerIntervalValues(array $intervals, int $variableType): array
+    {
+        $values = [];
+        foreach ($intervals as $interval) {
+            $start = $interval['IntervalMinValue'] ?? null;
+            $end = $interval['IntervalMaxValue'] ?? null;
+            if (!($interval['ConstantActive'] ?? false)
+                || !(is_int($start) || is_float($start)) || !(is_int($end) || is_float($end))) {
+                continue;
+            }
+            if ($start == $end) {
+                if ($variableType === 2 || ($variableType === 1 && floor($start) == $start)) {
+                    $values[] = $start;
+                }
+                continue;
+            }
+
+            // Only expand short integer ranges. Symcon formats shared endpoints itself.
+            if ($variableType === 1 && is_finite($start) && is_finite($end)) {
+                $first = ceil($start);
+                $last = floor($end);
+                if ($first >= PHP_INT_MIN && $last < (float) PHP_INT_MAX && $last >= $first && $last - $first < 64) {
+                    array_push($values, ...range((int) $first, (int) $last));
+                }
+            }
+        }
+
+        return $values;
     }
 
     /**

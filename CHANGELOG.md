@@ -4,6 +4,10 @@
 
 ## Korrigiert
 
+- Die Sensorzähler im Diagnosekopf von Kachel und IPSView sind auf Tablets
+  platzsparend als Symbol mit Zahl dargestellt. Rot hebt ausgelöste Sensoren
+  hervor. Grau kennzeichnet deaktivierte Sensoren.
+
 - Sensoren und Störungseingänge verwenden im Editor durchgängig Rohwerte.
   Symcon-Beschriftungen erscheinen als Vorschau zum eingegebenen Wert.
   Intervalldarstellungen können den eingetragenen Wert dadurch nicht mehr
@@ -58,6 +62,15 @@
   Neustarts, wird danach entfernt und kann nicht in spätere Ereignisse geraten.
 
 ## Neu
+
+- Die Eingangs-Editoren bieten bekannte Rohwerte mit ihrer
+  Symcon-Beschriftung zur Übernahme an. Das Rohwertfeld lässt sich frei
+  bearbeiten. Ein vorhandener Wert wird erst durch eine bewusste Auswahl
+  geändert.
+- Die Systemdiagnose zeigt im Kopf zusätzlich die Zahl der ausgelösten und
+  der deaktivierten Sensoren in der aktuellen Bereichsansicht. Im
+  Systemprotokoll enthalten Zeitstempel jetzt auch Sekunden. Beides gilt für
+  Kachel und IPSView.
 
 - Für Durchgangsfreigaben kann ein Symcon-Skript ausgewählt werden, das
   einmalig zum ursprünglichen Fristende startet, wenn der Türkontakt
