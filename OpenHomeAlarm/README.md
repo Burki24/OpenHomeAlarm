@@ -1995,3 +1995,7 @@ Dashboard direkt. Wird der Loader in eine bestehende Seite eingebettet, bleibt
 das Dashboard auf seine Einbettung beschränkt. Dadurch kann eine WebContent-
 Variable im klassischen WebFront auch beim automatischen Anzeigen der
 Objektstruktur die umgebende Seite nicht mehr übernehmen.
+
+## Spenden
+
+In der Instanzkonfiguration öffnet das PayPal-Logo unter **Spenden / Schenkung** die PayPal.Me-Seite des Autors.

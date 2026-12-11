@@ -63,6 +63,7 @@
 
 ## Neu
 
+- Unter **Spenden / Schenkung** öffnet das PayPal-Logo in jeder Instanzkonfiguration die PayPal.Me-Seite des Autors.
 - Die Eingangs-Editoren bieten bekannte Rohwerte mit ihrer
   Symcon-Beschriftung zur Übernahme an. Das Rohwertfeld lässt sich frei
   bearbeiten. Ein vorhandener Wert wird erst durch eine bewusste Auswahl
