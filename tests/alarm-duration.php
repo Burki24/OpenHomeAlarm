@@ -22,6 +22,14 @@ $testActions = [];
 
 /** @var null|Closure(string,array<string,mixed>):void */
 $testActionCallback = null;
+$testIsAdministrator = true;
+
+function IPS_IsAdministrator(): bool
+{
+    global $testIsAdministrator;
+
+    return $testIsAdministrator;
+}
 
 function IPS_VariableExists(int $variableID): bool
 {
@@ -134,6 +142,11 @@ class IPSModuleStrict
     }
 
     public function TestSetAttributeInteger(string $name, int $value): void
+    {
+        $this->attributes[$name] = $value;
+    }
+
+    public function TestSetAttributeString(string $name, string $value): void
     {
         $this->attributes[$name] = $value;
     }
@@ -630,6 +643,143 @@ assertAlarmDuration(
     $expired->TestGetCurrentValue('State') === 2
     && ($expired->TestWrittenValues()['AlarmOutputActive'] ?? null) === false,
     'Expired deadline recovery must automatically restore a ready area to Armed.'
+);
+
+$switchOn = ['actionID' => 'SIREN', 'parameters' => ['TARGET' => 999, 'VALUE' => true]];
+$switchOff = ['actionID' => 'SIREN', 'parameters' => ['TARGET' => 999, 'VALUE' => false]];
+$encodedOn = json_encode($switchOn, JSON_THROW_ON_ERROR);
+$encodedOff = json_encode($switchOff, JSON_THROW_ON_ERROR);
+$testRow = ['Name' => 'Sirene', 'Action' => $encodedOn, 'ResetMode' => 1, 'SignalGenerator' => true];
+$selection = json_encode([$encodedOn, 1, ''], JSON_THROW_ON_ERROR);
+$testInstance = new OpenHomeAlarm();
+$testInstance->Create();
+$testInstance->TestSetPropertyString('AlarmEscalationSteps', json_encode([$testRow], JSON_THROW_ON_ERROR));
+$testInstance->ApplyChanges();
+$testEditorCaptions = array_column($testInstance->GetAlarmEscalationEditForm($testRow), 'caption');
+assertAlarmDuration(
+    in_array('Test signal generator', $testEditorCaptions, true)
+        && in_array('Stop test', $testEditorCaptions, true)
+        && !in_array('Test signal generator', array_column($testInstance->GetAlarmEscalationEditForm(
+            array_replace($testRow, ['SignalGenerator' => false])
+        ), 'caption'), true),
+    'Only the signal generator editor must offer the test and stop controls.'
+);
+$testActions = [];
+$testInstance->RequestAction('StartSignalGeneratorTest', $selection);
+assertAlarmDuration(
+    $testActions === [$switchOn]
+        && $testInstance->TestTimers()['SignalGeneratorTest']['interval'] === 5000
+        && $testInstance->TestGetCurrentValue('State') === 0
+        && $testInstance->TestGetCurrentValue('AlarmOutputActive') === false
+        && json_decode($testInstance->GetEventHistory(), true, 512, JSON_THROW_ON_ERROR) === [],
+    'The form test must activate only the saved signal generator without starting an alarm or writing alarm events.'
+);
+$testInstance->ProcessSignalGeneratorTest();
+assertAlarmDuration($testActions === [$switchOn], 'An early timer callback must preserve the test deadline.');
+$testInstance->RequestAction('StopSignalGeneratorTest', true);
+$testInstance->ProcessSignalGeneratorTest();
+assertAlarmDuration(
+    $testActions === [$switchOn, $switchOff]
+        && $testInstance->TestTimers()['SignalGeneratorTest']['interval'] === 0,
+    'Manually stopping a test must reset once even when an old timer callback follows.'
+);
+
+$testActions = [];
+$testInstance->RequestAction('StartSignalGeneratorTest', $selection);
+$pending = json_decode($testInstance->TestAttributes()['SignalGeneratorTest'], true, 512, JSON_THROW_ON_ERROR);
+$pending['Deadline'] = time() - 1;
+$testInstance->TestSetAttributeString('SignalGeneratorTest', json_encode($pending, JSON_THROW_ON_ERROR));
+$testInstance->ProcessSignalGeneratorTest();
+$testInstance->ProcessSignalGeneratorTest();
+assertAlarmDuration($testActions === [$switchOn, $switchOff], 'The test deadline must automatically reset exactly once.');
+
+$testActions = [];
+$testInstance->RequestAction('StartSignalGeneratorTest', $selection);
+$testInstance->MessageSink(0, 0, IPS_KERNELSTARTED, []);
+assertAlarmDuration($testActions === [$switchOn, $switchOff], 'Kernel startup must reset an interrupted test without reactivating the signal generator.');
+
+$customSwitchOff = ['actionID' => 'STOP_SIREN', 'parameters' => ['TARGET' => 999]];
+$encodedCustomReset = json_encode($customSwitchOff, JSON_THROW_ON_ERROR);
+$customRow = array_replace($testRow, ['ResetMode' => 2, 'ResetAction' => $encodedCustomReset]);
+$testInstance->TestSetPropertyString('AlarmEscalationSteps', json_encode([$customRow], JSON_THROW_ON_ERROR));
+$testActions = [];
+$testInstance->RequestAction(
+    'StartSignalGeneratorTest',
+    json_encode([$encodedOn, 2, $encodedCustomReset], JSON_THROW_ON_ERROR)
+);
+$testInstance->TestSetPropertyString('AlarmEscalationSteps', json_encode([$testRow], JSON_THROW_ON_ERROR));
+$testInstance->RequestAction('StopSignalGeneratorTest', true);
+assertAlarmDuration(
+    $testActions === [$switchOn, $customSwitchOff],
+    'The test must use the custom reset saved at start even when the configuration later changes.'
+);
+
+foreach ([
+    [false, 0, $selection, 'administrators only'],
+    [true, 2, $selection, 'armed system'],
+    [true, 0, json_encode([$encodedOff, 1, ''], JSON_THROW_ON_ERROR), 'unsaved action']
+] as [$administrator, $state, $candidate, $context]) {
+    $testIsAdministrator = $administrator;
+    $testInstance->TestSetCurrentValue('State', $state);
+    $testActions = [];
+    try {
+        $testInstance->RequestAction('StartSignalGeneratorTest', $candidate);
+        assertAlarmDuration(false, 'Signal generator test should have been rejected: ' . $context);
+    } catch (RuntimeException $exception) {
+        assertAlarmDuration(
+            !str_starts_with($exception->getMessage(), 'Signal generator test should have been rejected:'),
+            'Signal generator test must be rejected: ' . $context
+        );
+    }
+    assertAlarmDuration($testActions === [], 'Rejected signal generator test must have no external effect: ' . $context);
+}
+
+$testActions = [];
+$testCallbackFailures = 0;
+$testActionCallback = static function (string $actionID, array $parameters) use (&$testCallbackFailures): void
+{
+    if ($parameters['VALUE'] === false && $testCallbackFailures++ === 0) {
+        throw new RuntimeException('Simulated reset failure.');
+    }
+};
+$testInstance->RequestAction('StartSignalGeneratorTest', $selection);
+$testInstance->RequestAction('StopSignalGeneratorTest', true);
+assertAlarmDuration(
+    ($testInstance->TestAttributes()['SignalGeneratorTestResult'] ?? '') === 'reset_failed',
+    'A failed reset must be visible and allow a manual retry.'
+);
+$testInstance->RequestAction('StopSignalGeneratorTest', true);
+$testActionCallback = null;
+assertAlarmDuration(
+    $testActions === [$switchOn, $switchOff, $switchOff],
+    'Manual retry must run only the original saved reset action.'
+);
+
+$testValues[7001] = false;
+$testSensor = array_replace(alarmDurationSensor(7001), ['AlwaysActive' => true]);
+$testInstance->TestSetPropertyString('Sensors', json_encode([$testSensor], JSON_THROW_ON_ERROR));
+$testInstance->ApplyChanges();
+$testActions = [];
+$testActionCallback = static function () use ($testInstance): void
+{
+    global $testValues, $testActionCallback;
+
+    $testActionCallback = null;
+    $testValues[7001] = true;
+    $testInstance->MessageSink(0, 7001, VM_UPDATE, [true, true, false]);
+};
+$testInstance->RequestAction('StartSignalGeneratorTest', $selection);
+assertAlarmDuration(
+    ($testInstance->TestGetCurrentValue('AlarmOutputActive') ?? false) === true
+        && $testActions === [$switchOn],
+    'An alarm during the test command must activate without overlapping the test output command.'
+);
+$testInstance->ProcessAlarmEscalation();
+$testInstance->ProcessSignalGeneratorTest();
+assertAlarmDuration(
+    $testActions === [$switchOn, $switchOff, $switchOn]
+        && $testInstance->TestGetCurrentValue('SignalGeneratorActive') === true,
+    'The real alarm must take over after test reset and remain active after a stale test timer callback.'
 );
 
 $form = json_decode(

@@ -63,6 +63,11 @@
 
 ## Neu
 
+- Gespeicherte Signalgeber lassen sich einzeln im Instanzformular testen.
+  Nach fünf Sekunden oder mit **Test stoppen** folgt die konfigurierte
+  Rücksetzaktion. Die Rücksetzung wird beim Wiederanlauf berücksichtigt,
+  und ein echter Alarm übernimmt den Ausgang.
+
 - Unter **Spenden / Schenkung** öffnet das PayPal-Logo in jeder Instanzkonfiguration die PayPal.Me-Seite des Autors.
 - Die Eingangs-Editoren bieten bekannte Rohwerte mit ihrer
   Symcon-Beschriftung zur Übernahme an. Das Rohwertfeld lässt sich frei

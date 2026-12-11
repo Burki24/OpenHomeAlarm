@@ -1329,6 +1329,20 @@ Da die Zielauswahl Bestandteil der nativen Symcon-Aktion ist, können einzelne G
 6. Wählen Sie unter **Rücksetzverhalten** eine der drei Möglichkeiten: **Keine Rücksetzung**, **Boolean automatisch umkehren** oder **Eigene Rücksetzaktion verwenden**.
 7. Nur bei **Eigene Rücksetzaktion verwenden** erscheint das Feld **Eigene Rücksetzaktion**. Wählen Sie dort das gewünschte Ziel und den exakten Rückgabewert, beispielsweise `Auf` für einen zuvor auf `Zu` gefahrenen Rollladen. Bei **Keine Rücksetzung** und **Boolean automatisch umkehren** ist dieses Aktionsfeld nicht vorhanden und muss daher auch nicht ausgefüllt werden.
 8. Kennzeichnen Sie eine Sirene oder einen anderen akustischen Alarmgeber zusätzlich als **Signalgeber**. Ein Signalgeber benötigt zwingend eine automatische Boolean-Rücksetzung oder eine eigene Rücksetzaktion.
+
+Öffnen Sie als Administrator die gespeicherte Eskalationszeile und wählen Sie
+**Signalgeber testen**. Der Test ist bei ausgeschaltetem Wartungsmodus und
+vollständig unscharfer Anlage mit zurückgesetzten Alarmausgängen verfügbar.
+Nach Bestätigung führt Symcon die ausgewählte Aktion aus. Nach fünf Sekunden
+folgt die hinterlegte Rücksetzung. Mit **Test stoppen** können Sie diese sofort
+auslösen. Beim Wiederanlauf wird ein unterbrochener Test zurückgesetzt.
+Ein echter Alarm beendet den Test vor seiner Eskalation. Seine Ausgänge werden
+vom regulären Alarmablauf gesteuert.
+
+Die Testmeldung zeigt, ob Symcon Start oder Rücksetzung angenommen hat. Öffnen
+Sie die Zeile erneut, um das gespeicherte Ergebnis der automatischen
+Rücksetzung zu sehen. Bei einem Rücksetzfehler können Sie **Test stoppen**
+erneut ausführen und den Ausgang direkt am Gerät prüfen.
 9. Wählen Sie bei gewöhnlichen Aktionen unter **Ausführen bei Alarmierungsart** zwischen **Nur normal**, **Nur still** und **Normal und still**. Für eine stille Eskalation legen Sie eine eigene Aktion mit **Nur still** an. Bei einem aktivierten **Signalgeber** erscheint stattdessen der Hinweis, dass er nur bei normalem Alarm läuft.
 10. Wählen Sie unter **Ausführen bei Auslösekategorie** mindestens eine der
     Kategorien **Zuhause**, **Abwesend**, **Nacht** oder **24/7**. Mehrere

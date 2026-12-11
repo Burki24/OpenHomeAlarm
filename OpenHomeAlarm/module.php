@@ -304,6 +304,8 @@ class OpenHomeAlarm extends IPSModuleStrict
     private const ATTRIBUTE_DISARM_LOCKOUT_UNTIL = 'DisarmLockoutUntil';
     private const ATTRIBUTE_AUTOMATIC_ARMING_EXECUTIONS = 'AutomaticArmingExecutions';
     private const ATTRIBUTE_ALARM_ESCALATION_RUNTIME = 'AlarmEscalationRuntime';
+    private const ATTRIBUTE_SIGNAL_GENERATOR_TEST = 'SignalGeneratorTest';
+    private const ATTRIBUTE_SIGNAL_GENERATOR_TEST_RESULT = 'SignalGeneratorTestResult';
     private const ATTRIBUTE_SIGNAL_GENERATORS_SILENCED = 'SignalGeneratorsSilenced';
     private const ATTRIBUTE_MAIN_SILENT_ARMING = 'MainSilentArming';
     private const ATTRIBUTE_PUSHOVER_EMERGENCY_RECEIPT = 'PushoverEmergencyReceipt';
@@ -334,6 +336,8 @@ class OpenHomeAlarm extends IPSModuleStrict
     private const TIMER_SENSOR_INTEGRITY = 'SensorIntegrity';
     private const TIMER_AUTOMATIC_ARMING = 'AutomaticArming';
     private const TIMER_ALARM_ESCALATION = 'AlarmEscalation';
+    private const TIMER_SIGNAL_GENERATOR_TEST = 'SignalGeneratorTest';
+    private const SIGNAL_GENERATOR_TEST_SECONDS = 5;
     private const TIMER_PARTITION_RUNTIME = 'PartitionRuntime';
     private const TIMER_PASSAGE_RUNTIME = 'PassageRuntime';
     private const IDENT_MODE = 'Mode';
@@ -452,6 +456,8 @@ class OpenHomeAlarm extends IPSModuleStrict
             $this->RegisterAttributeInteger(self::ATTRIBUTE_DISARM_LOCKOUT_UNTIL, 0);
             $this->RegisterPersistentJsonCache(self::ATTRIBUTE_AUTOMATIC_ARMING_EXECUTIONS);
             $this->RegisterPersistentJsonCache(self::ATTRIBUTE_ALARM_ESCALATION_RUNTIME);
+            $this->RegisterPersistentJsonCache(self::ATTRIBUTE_SIGNAL_GENERATOR_TEST);
+            $this->RegisterAttributeString(self::ATTRIBUTE_SIGNAL_GENERATOR_TEST_RESULT, '');
             $this->RegisterAttributeInteger(self::ATTRIBUTE_SIGNAL_GENERATORS_SILENCED, 0);
             $this->RegisterAttributeInteger(self::ATTRIBUTE_MAIN_SILENT_ARMING, 0);
             $this->RegisterAttributeString(self::ATTRIBUTE_PUSHOVER_EMERGENCY_RECEIPT, '');
@@ -513,6 +519,11 @@ class OpenHomeAlarm extends IPSModuleStrict
                 self::TIMER_ALARM_ESCALATION,
                 0,
                 'OHA_ProcessAlarmEscalation($_IPS[\'TARGET\']);'
+            );
+            $this->RegisterTimer(
+                self::TIMER_SIGNAL_GENERATOR_TEST,
+                0,
+                'OHA_ProcessSignalGeneratorTest($_IPS[\'TARGET\']);'
             );
             $this->RegisterTimer(
                 self::TIMER_PARTITION_RUNTIME,
@@ -1158,6 +1169,19 @@ class OpenHomeAlarm extends IPSModuleStrict
                     throw new RuntimeException($this->Translate('Only a Symcon administrator can change maintenance mode from the instance form.'));
                 }
                 $this->SetMaintenancePaused($Value);
+
+                return;
+            }
+            if ($Ident === 'StartSignalGeneratorTest' || $Ident === 'StopSignalGeneratorTest') {
+                if (!IPS_IsAdministrator()) {
+                    throw new RuntimeException($this->Translate('Only a Symcon administrator can test a signal generator.'));
+                }
+                if ($Ident === 'StartSignalGeneratorTest') {
+                    $this->StartSignalGeneratorTest($Value);
+                } elseif (!$this->FinishSignalGeneratorTest()) {
+                    throw new RuntimeException($this->Translate('OpenHomeAlarm is processing another operation. Please try again.'));
+                }
+                $this->UpdateFormField('SignalGeneratorTestResult', 'caption', $this->SignalGeneratorTestResult());
 
                 return;
             }
@@ -3740,6 +3764,21 @@ class OpenHomeAlarm extends IPSModuleStrict
         }
     }
 
+    /** Completes the instance-form test when its original deadline is due. */
+    public function ProcessSignalGeneratorTest(): void
+    {
+        $this->BeginAlarmDebug(__FUNCTION__, __LINE__);
+        $failed = true;
+        try {
+            if (!$this->FinishSignalGeneratorTest(whenDue: true)) {
+                $this->SetTimerInterval(self::TIMER_SIGNAL_GENERATOR_TEST, 100);
+            }
+            $failed = false;
+        } finally {
+            $this->EndAlarmDebug(__FUNCTION__, __LINE__, null, $failed, true);
+        }
+    }
+
     /** Executes every due notification step of the current global alarm cycle. */
     public function ProcessAlarmEscalation(): void
     {
@@ -3753,6 +3792,15 @@ class OpenHomeAlarm extends IPSModuleStrict
             }
 
             $states = $this->ReadPartitionAlarmStates();
+            if (AlarmPartitionAlarmRegistry::aggregate($states)['OutputActive']) {
+                // Reset the test first. The reset action may itself call back into the alarm system.
+                if (!$this->FinishSignalGeneratorTest(forAlarm: true)) {
+                    $this->SetTimerInterval(self::TIMER_ALARM_ESCALATION, 100);
+
+                    return;
+                }
+                $states = $this->ReadPartitionAlarmStates();
+            }
             if (!AlarmPartitionAlarmRegistry::aggregate($states)['OutputActive']) {
                 $this->ResetExecutedAlarmEscalationActions();
                 $this->StopAlarmEscalation();
@@ -4902,7 +4950,8 @@ class OpenHomeAlarm extends IPSModuleStrict
                 [
                     'type'    => 'Label',
                     'caption' => $this->Translate('Boolean values can be inverted automatically. For shutters, dimmers, scenes and other multi-value targets, select a custom reset action with the exact desired return value.')
-                ]
+                ],
+                ...($signalGenerator ? $this->SignalGeneratorTestForm() : [])
             ];
         } catch (Throwable $debugException) {
             $debugFailed = true;
@@ -5678,13 +5727,14 @@ class OpenHomeAlarm extends IPSModuleStrict
 
     // Reserve the operation without holding the semaphore across configured actions.
     // An action may call back into OpenHomeAlarm.
-    private function BeginRuntimeOperation(bool $allowPaused = false, bool $allowDuringResume = false): bool
+    private function BeginRuntimeOperation(bool $allowPaused = false, bool $allowDuringResume = false, bool $requireIdle = false): bool
     {
         $semaphore = $this->LockRuntimeAdmission();
         try {
             $admission = $this->ReadRuntimeAdmission();
             $paused = $this->IsMaintenancePaused();
-            if (($paused && !$allowPaused) || ($admission['Switching'] && ($paused || !$allowDuringResume))) {
+            if (($paused && !$allowPaused) || ($admission['Switching'] && ($paused || !$allowDuringResume))
+                || ($requireIdle && $admission['Active'] > 0)) {
                 return false;
             }
             $admission['Active']++;
@@ -5740,6 +5790,202 @@ class OpenHomeAlarm extends IPSModuleStrict
             || $this->ReadAttributeInteger(self::ATTRIBUTE_ALARM_OUTPUT_ACTIVE) !== 0) {
             throw new RuntimeException($this->Translate('An alarm output or signal generator is still active. Reset it before pausing OpenHomeAlarm.'));
         }
+    }
+
+    /** @return list<array<string,mixed>> */
+    private function SignalGeneratorTestForm(): array
+    {
+        return [
+            [
+                'type'    => 'Label',
+                'caption' => $this->Translate('Save the signal generator settings before testing.')
+            ],
+            [
+                'type'    => 'Button',
+                'caption' => $this->Translate('Test signal generator'),
+                'confirm' => $this->Translate('Start this signal generator? It can make noise or flash.'),
+                'onClick' => 'IPS_RequestAction($id, "StartSignalGeneratorTest", json_encode([$Action, $ResetMode, $ResetAction ?? ""], JSON_THROW_ON_ERROR));'
+            ],
+            [
+                'type'    => 'Button',
+                'caption' => $this->Translate('Stop test'),
+                'onClick' => 'IPS_RequestAction($id, "StopSignalGeneratorTest", true);'
+            ],
+            [
+                'type'    => 'Label',
+                'name'    => 'SignalGeneratorTestResult',
+                'caption' => $this->SignalGeneratorTestResult()
+            ]
+        ];
+    }
+
+    private function SignalGeneratorTestResult(): string
+    {
+        return match ($this->ReadAttributeString(self::ATTRIBUTE_SIGNAL_GENERATOR_TEST_RESULT)) {
+            'started'       => sprintf($this->Translate('Symcon accepted the test action. Automatic reset in %d seconds.'), self::SIGNAL_GENERATOR_TEST_SECONDS),
+            'start_failed'  => $this->Translate('Symcon rejected the test action. The reset action was sent as a precaution.'),
+            'reset'         => $this->Translate('Symcon accepted the reset action. Check the signal generator at the device.'),
+            'reset_failed'  => $this->Translate('The signal generator could not be reset. Check the device.'),
+            'alarm'         => $this->Translate('A real alarm ended the signal generator test.'),
+            default         => ''
+        };
+    }
+
+    /** @return array{Action:string,ResetMode:int,ResetAction:string} */
+    private function ReadSignalGeneratorTestAction(mixed $value): array
+    {
+        $selection = is_string($value) ? json_decode($value, true) : null;
+        if (is_array($selection) && array_is_list($selection) && count($selection) === 3
+            && is_string($selection[0]) && is_int($selection[1]) && is_string($selection[2])) {
+            $requestedAction = json_decode($selection[0], true);
+            $requestedReset = json_decode($selection[2], true);
+            foreach ($this->ReadConfiguredAlarmEscalationSteps() as $step) {
+                foreach ($step['Actions'] as $action) {
+                    if ($step['Enabled'] && $action['Enabled'] && $action['SignalGenerator']
+                        && $action['ResetMode'] === $selection[1]
+                        && json_decode($action['Action'], true) === $requestedAction
+                        && ($action['ResetMode'] !== 2 || json_decode($action['ResetAction'], true) === $requestedReset)) {
+                        return $action;
+                    }
+                }
+            }
+        }
+
+        throw new RuntimeException($this->Translate('Save and reopen an enabled signal generator with a valid reset action before testing.'));
+    }
+
+    private function SignalGeneratorTestSemaphore(): string
+    {
+        return 'OpenHomeAlarm.SignalGeneratorTest.' . ($this->InstanceID ?? 0);
+    }
+
+    private function StartSignalGeneratorTest(mixed $value): void
+    {
+        $semaphore = $this->SignalGeneratorTestSemaphore();
+        if (IPS_GetKernelRunlevel() !== KR_READY || !IPS_SemaphoreEnter($semaphore, 0)) {
+            throw new RuntimeException($this->Translate('OpenHomeAlarm is processing another operation. Please try again.'));
+        }
+        try {
+            $runtimeOperation = $this->BeginRuntimeOperation(requireIdle: true);
+            if (!$runtimeOperation) {
+                throw new RuntimeException($this->Translate('A signal generator test requires active monitoring with all areas disarmed and no active alarm output.'));
+            }
+            if ($this->ReadPersistentJsonCache(self::ATTRIBUTE_SIGNAL_GENERATOR_TEST) !== []) {
+                throw new RuntimeException($this->Translate('A signal generator test is already pending. Stop it before starting another test.'));
+            }
+            foreach ($this->ReadPartitionRuntime() as $area) {
+                if ($area['State'] !== self::STATE_DISARMED || $area['Mode'] !== self::MODE_NONE) {
+                    throw new RuntimeException($this->Translate('A signal generator test requires active monitoring with all areas disarmed and no active alarm output.'));
+                }
+            }
+            if (AlarmPartitionAlarmRegistry::aggregate($this->ReadPartitionAlarmStates())['OutputActive']
+                || $this->GetValue(self::IDENT_ALARM_OUTPUT_ACTIVE) === true
+                || $this->GetValue(self::IDENT_SIGNAL_GENERATOR_ACTIVE) === true) {
+                throw new RuntimeException($this->Translate('A signal generator test requires active monitoring with all areas disarmed and no active alarm output.'));
+            }
+            $action = $this->ReadSignalGeneratorTestAction($value);
+            $reset = AlarmEscalationPlan::resetAction($action);
+            if ($reset === '') {
+                throw new RuntimeException($this->Translate('Save and reopen an enabled signal generator with a valid reset action before testing.'));
+            }
+
+            $pending = ['Deadline' => time() + self::SIGNAL_GENERATOR_TEST_SECONDS, 'ResetAction' => $reset];
+            $this->WritePersistentJsonCache(self::ATTRIBUTE_SIGNAL_GENERATOR_TEST, $pending);
+            if ($this->ReadPersistentJsonCache(self::ATTRIBUTE_SIGNAL_GENERATOR_TEST) !== $pending
+                || $this->SetTimerInterval(self::TIMER_SIGNAL_GENERATOR_TEST, self::SIGNAL_GENERATOR_TEST_SECONDS * 1000) === false) {
+                $this->ClearPersistentJsonCache(self::ATTRIBUTE_SIGNAL_GENERATOR_TEST);
+
+                throw new RuntimeException($this->Translate('Symcon could not schedule the signal generator test reset.'));
+            }
+            $started = $this->RunSignalGeneratorTestAction($action['Action']);
+            if (!$started) {
+                $this->ResetSignalGeneratorTestOutput($reset, 'start_failed', false);
+
+                return;
+            }
+
+            $this->WriteAttributeString(self::ATTRIBUTE_SIGNAL_GENERATOR_TEST_RESULT, 'started');
+        } finally {
+            try {
+                if ($runtimeOperation ?? false) {
+                    $this->EndRuntimeOperation();
+                }
+            } finally {
+                IPS_SemaphoreLeave($semaphore);
+            }
+        }
+    }
+
+    private function FinishSignalGeneratorTest(bool $forAlarm = false, bool $whenDue = false): bool
+    {
+        $semaphore = $this->SignalGeneratorTestSemaphore();
+        if (!IPS_SemaphoreEnter($semaphore, 0)) {
+            return false;
+        }
+        try {
+            $pending = $this->ReadPersistentJsonCache(self::ATTRIBUTE_SIGNAL_GENERATOR_TEST);
+            if ($pending === []) {
+                return true;
+            }
+            if (!$forAlarm && AlarmPartitionAlarmRegistry::aggregate($this->ReadPartitionAlarmStates())['OutputActive']) {
+                return false;
+            }
+            $remaining = ($pending['Deadline'] ?? 0) - time();
+            if ($whenDue && $remaining > 0) {
+                $this->SetTimerInterval(self::TIMER_SIGNAL_GENERATOR_TEST, $remaining * 1000);
+
+                return true;
+            }
+
+            $this->ResetSignalGeneratorTestOutput($pending['ResetAction'] ?? '', $forAlarm ? 'alarm' : 'reset', $forAlarm);
+
+            return true;
+        } catch (Throwable $exception) {
+            if (!$forAlarm) {
+                throw $exception;
+            }
+            $this->AlarmDebug(__FUNCTION__, __LINE__, 'FEHLER', 'Der Test konnte vor der Alarmeskalation nicht vollständig beendet werden.', [
+                'Fehlertyp' => $exception::class
+            ]);
+            try {
+                $this->SetTimerInterval(self::TIMER_SIGNAL_GENERATOR_TEST, 0);
+                $this->ClearPersistentJsonCache(self::ATTRIBUTE_SIGNAL_GENERATOR_TEST);
+            } catch (Throwable $cleanupException) {
+                $this->AlarmDebug(__FUNCTION__, __LINE__, 'FEHLER', 'Der ausstehende Testzustand konnte nicht entfernt werden.', [
+                    'Fehlertyp' => $cleanupException::class
+                ]);
+            }
+
+            return true;
+        } finally {
+            IPS_SemaphoreLeave($semaphore);
+        }
+    }
+
+    private function ResetSignalGeneratorTestOutput(string $reset, string $success, bool $forAlarm): void
+    {
+        $this->SetTimerInterval(self::TIMER_SIGNAL_GENERATOR_TEST, 0);
+        $resetAccepted = $reset !== '' && $this->RunSignalGeneratorTestAction($reset);
+        if ($resetAccepted || $forAlarm) {
+            $this->ClearPersistentJsonCache(self::ATTRIBUTE_SIGNAL_GENERATOR_TEST);
+        }
+        $this->WriteAttributeString(self::ATTRIBUTE_SIGNAL_GENERATOR_TEST_RESULT, $resetAccepted ? $success : 'reset_failed');
+    }
+
+    private function RunSignalGeneratorTestAction(string $action): bool
+    {
+        $result = AlarmActionExecutor::execute(
+            true,
+            $action,
+            fn (string $actionID, array $parameters): bool => $this->RunAlarmInterfaceAction($actionID, $parameters)
+        );
+        if (!$result['Succeeded']) {
+            $this->AlarmDebug(__FUNCTION__, __LINE__, 'FEHLER', 'Symcon hat die Aktion des Signalgebertests abgelehnt.', [
+                'Ursache' => $this->ExplainAlarmDebugError($result['Error'] ?? '')
+            ]);
+        }
+
+        return $result['Succeeded'];
     }
 
     private function SetMaintenancePaused(bool $paused): void
@@ -8367,6 +8613,17 @@ class OpenHomeAlarm extends IPSModuleStrict
         $debugFailed = false;
         $this->BeginAlarmDebug(__FUNCTION__, __LINE__);
         try {
+            try {
+                if ($this->ReadPersistentJsonCache(self::ATTRIBUTE_SIGNAL_GENERATOR_TEST) !== []) {
+                    $this->FinishSignalGeneratorTest(
+                        forAlarm: AlarmPartitionAlarmRegistry::aggregate($this->ReadPartitionAlarmStates())['OutputActive']
+                    );
+                }
+            } catch (Throwable $exception) {
+                $this->AlarmDebug(__FUNCTION__, __LINE__, 'FEHLER', 'Der Signalgebertest konnte beim Wiederanlauf nicht beendet werden.', [
+                    'Fehlertyp' => $exception::class
+                ]);
+            }
             $configurationChecks = [
                 [
                     'Debug'     => 'Die Bereichskonfiguration ist ungültig.',

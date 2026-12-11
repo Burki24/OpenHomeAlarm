@@ -96,7 +96,11 @@ Der Release umfasst verbindlich:
     und derselben Quelle über mehrere Alarmbereiche zusammen, ohne die
     bereichsgenauen Rohereignisse oder Exporte zu verändern. Eine Quittierung
     über `main` löscht nach vollständiger Vorprüfung alle Bereichsgedächtnisse
-    atomar; bereichsbezogene Quittierungen bleiben unabhängig.
+    atomar; bereichsbezogene Quittierungen bleiben unabhängig,
+41. einen Einzeltest gespeicherter Signalgeber in der Instanzkonfiguration.
+    Symcon-Administratoren können den Test bei unscharfer Anlage starten.
+    Fristablauf, manueller Stopp und Wiederanlauf verwenden die gespeicherte
+    Rücksetzaktion. Eine echte Eskalation übernimmt die Alarmausgänge.
 
 Eine Funktion gilt nur dann als Bestandteil des freigegebenen Releases, wenn
 ihre zugehörigen automatisierten Prüfungen und Praxisfälle der
