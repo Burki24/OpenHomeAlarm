@@ -63,6 +63,12 @@
 
 ## Neu
 
+- Unter **Funktionstests und Inbetriebnahme** lässt sich eine gekennzeichnete
+  Testnachricht über Symcon an die gewählte Kachelvisualisierung senden.
+- Der zeitlich begrenzte Sensor-Geh-Test zeigt Auslösung und Rückkehr in
+  den Normalzustand pro Bereich mit Uhrzeit, optionalem Push und JSON-Export.
+- Die Eskalationssimulation zeigt den Zeitplan, Rücksetzungen und Gründe
+  für ausgelassene Aktionen, ohne etwas zu schalten oder zu versenden.
 - Gespeicherte Signalgeber lassen sich einzeln im Instanzformular testen.
   Nach fünf Sekunden oder mit **Test stoppen** folgt die konfigurierte
   Rücksetzaktion. Die Rücksetzung wird beim Wiederanlauf berücksichtigt,

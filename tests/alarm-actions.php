@@ -37,7 +37,7 @@ function VISU_PostNotificationEx(
 ): int|false {
     global $testPushNotifications;
 
-    if (strlen($title) > 32 || strlen($message) > 256) {
+    if (($GLOBALS['rejectTestNotification'] ?? false) || strlen($title) > 32 || strlen($message) > 256) {
         return false;
     }
 
@@ -438,6 +438,11 @@ final class TestablePushoverOpenHomeAlarm extends OpenHomeAlarm
         return $this->pushoverRequests;
     }
 
+    protected function SetStatus(int $status): bool
+    {
+        return true;
+    }
+
     /** @param array<string,string|int> $parameters */
     protected function PerformPushoverRequest(string $url, array $parameters): string
     {
@@ -729,6 +734,7 @@ $partitionCountdown->TestSetAttributeString(
     'PartitionCountdownActionRuntime',
     json_encode($partitionCountdownRuntime, JSON_THROW_ON_ERROR)
 );
+$lastStepAt = time();
 $partitionCountdown->UpdatePartitionRuntime();
 assertAlarmAction(
     count($testActions) === 3
@@ -736,13 +742,18 @@ assertAlarmAction(
     'A new positive second of an area countdown must execute the configured countdown action once.'
 );
 $partitionCountdown->DisarmPartitions(['garage', 'shed']);
+// While the first area is disarmed the second can still emit one regular tick
+// if the wall clock crosses a second boundary. Completion must always be last.
+$cancellation = array_column(array_slice($testActions, 3), 'actionID');
+$endActionID = '{33333333-3333-3333-3333-444444444444}';
 assertAlarmAction(
-    count($testActions) === 4
-    && $testActions[3]['actionID'] === '{33333333-3333-3333-3333-444444444444}',
+    $cancellation === [$endActionID]
+    || (time() > $lastStepAt && $cancellation === ['{33333333-3333-3333-3333-333333333333}', $endActionID]),
     'Cancelling a jointly started area countdown must execute its end action exactly once.'
 );
+$afterCancellation = count($testActions);
 $partitionCountdown->DisarmPartitions(['garage', 'shed']);
-assertAlarmAction(count($testActions) === 4, 'Repeated area disarming must not duplicate the countdown end action.');
+assertAlarmAction(count($testActions) === $afterCancellation, 'Repeated area disarming must not duplicate the countdown end action.');
 assertAlarmAction(
     $partitionCountdown->ArmPartition('garage', 'away', 5),
     'A single area countdown must be restartable after controlled cancellation.'
@@ -760,8 +771,7 @@ $partitionCountdown->TestSetAttributeString(
 );
 $partitionCountdown->UpdatePartitionRuntime();
 assertAlarmAction(
-    count($testActions) === 7
-    && array_column(array_slice($testActions, 4), 'actionID') === [
+    array_column(array_slice($testActions, $afterCancellation), 'actionID') === [
         '{33333333-3333-3333-3333-222222222222}',
         '{33333333-3333-3333-3333-333333333333}',
         '{33333333-3333-3333-3333-444444444444}'

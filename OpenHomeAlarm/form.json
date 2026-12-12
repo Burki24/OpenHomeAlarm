@@ -2147,6 +2147,238 @@
     "actions": [
         {
             "type": "ExpansionPanel",
+            "name": "Commissioning",
+            "caption": "Functional tests and commissioning",
+            "expanded": false,
+            "items": [
+                {
+                    "type": "Label",
+                    "caption": "Tests use the saved configuration. Apply any changes first."
+                },
+                {
+                    "type": "Button",
+                    "caption": "Send Symcon test notification",
+                    "confirm": "Send a test notification to all devices of the configured tile visualization?",
+                    "onClick": "IPS_RequestAction($id, \"TestSymconPush\", true);"
+                },
+                {
+                    "type": "Label",
+                    "name": "PushTestResult",
+                    "caption": "No Symcon push test yet."
+                },
+                {
+                    "type": "ExpansionPanel",
+                    "name": "WalkTestPanel",
+                    "caption": "Sensor walk test",
+                    "expanded": false,
+                    "items": [
+                        {
+                            "type": "Label",
+                            "caption": "Disarm all areas first. Test regular sensors only. 24/7 inputs and faults remain active and can trigger a real alarm."
+                        },
+                        {
+                            "type": "Label",
+                            "caption": "The main area includes all areas. Each sensor assignment counts separately. Trigger each sensor and return it to normal."
+                        },
+                        {
+                            "type": "Select",
+                            "name": "WalkTestArea",
+                            "caption": "Alarm partition",
+                            "width": "100%",
+                            "options": [
+                                {
+                                    "caption": "Main area",
+                                    "value": "main"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "NumberSpinner",
+                            "name": "WalkTestMinutes",
+                            "caption": "Duration in minutes (1 to 60)",
+                            "minimum": 1,
+                            "maximum": 60,
+                            "value": 10
+                        },
+                        {
+                            "type": "Button",
+                            "name": "WalkTestStart",
+                            "caption": "Start walk test",
+                            "onClick": "IPS_RequestAction($id, \"StartWalkTest\", json_encode([$WalkTestArea, $WalkTestMinutes, false], JSON_THROW_ON_ERROR));"
+                        },
+                        {
+                            "type": "Button",
+                            "name": "WalkTestStartPush",
+                            "caption": "Start with Symcon push and sound",
+                            "confirm": "Send a test notification with the sensor name to all devices of the configured tile visualization on the first trigger of each sensor?",
+                            "onClick": "IPS_RequestAction($id, \"StartWalkTest\", json_encode([$WalkTestArea, $WalkTestMinutes, true], JSON_THROW_ON_ERROR));"
+                        },
+                        {
+                            "type": "Button",
+                            "name": "WalkTestStop",
+                            "enabled": false,
+                            "caption": "Stop walk test",
+                            "onClick": "IPS_RequestAction($id, \"StopWalkTest\", true);"
+                        },
+                        {
+                            "type": "Label",
+                            "name": "WalkTestStatus",
+                            "caption": "No walk test yet."
+                        },
+                        {
+                            "type": "List",
+                            "name": "WalkTestRows",
+                            "caption": "Walk test results",
+                            "rowCount": 6,
+                            "add": false,
+                            "delete": false,
+                            "columns": [
+                                {
+                                    "name": "Name",
+                                    "caption": "Sensor",
+                                    "width": "auto"
+                                },
+                                {
+                                    "name": "Area",
+                                    "caption": "Alarm partition",
+                                    "width": "145px"
+                                },
+                                {
+                                    "name": "TriggeredAt",
+                                    "caption": "Triggered",
+                                    "width": "100px"
+                                },
+                                {
+                                    "name": "ResetAt",
+                                    "caption": "Back to normal",
+                                    "width": "120px"
+                                },
+                                {
+                                    "name": "Result",
+                                    "caption": "Test result",
+                                    "width": "165px"
+                                }
+                            ],
+                            "values": []
+                        },
+                        {
+                            "type": "Button",
+                            "name": "WalkTestDownload",
+                            "enabled": false,
+                            "caption": "Download walk test as JSON",
+                            "onClick": "echo 'data:application/json;charset=utf-8;base64,' . base64_encode(OHA_ExportWalkTest($id));",
+                            "download": "openhomealarm-walk-test.json"
+                        }
+                    ]
+                },
+                {
+                    "type": "ExpansionPanel",
+                    "name": "SimulationPanel",
+                    "caption": "Escalation simulation",
+                    "expanded": false,
+                    "items": [
+                        {
+                            "type": "Label",
+                            "caption": "Preview one alarm from the saved settings. No actions, messages or timers are started. 24/7 always uses a normal alarm."
+                        },
+                        {
+                            "type": "Select",
+                            "name": "SimulationArea",
+                            "caption": "Alarm partition",
+                            "width": "100%",
+                            "options": [
+                                {
+                                    "caption": "Main area",
+                                    "value": "main"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "Select",
+                            "name": "SimulationSource",
+                            "caption": "Trigger category",
+                            "width": "100%",
+                            "options": [
+                                {
+                                    "caption": "Home",
+                                    "value": "home"
+                                },
+                                {
+                                    "caption": "Away",
+                                    "value": "away"
+                                },
+                                {
+                                    "caption": "Night",
+                                    "value": "night"
+                                },
+                                {
+                                    "caption": "24/7",
+                                    "value": "always_active"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "Select",
+                            "name": "SimulationResponse",
+                            "caption": "Alarm response",
+                            "width": "100%",
+                            "options": [
+                                {
+                                    "caption": "Use area default",
+                                    "value": "default"
+                                },
+                                {
+                                    "caption": "Normal",
+                                    "value": "normal"
+                                },
+                                {
+                                    "caption": "Silent",
+                                    "value": "silent"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "Button",
+                            "caption": "Simulate escalation",
+                            "onClick": "IPS_RequestAction($id, \"SimulateEscalation\", json_encode([$SimulationArea, $SimulationSource, $SimulationResponse], JSON_THROW_ON_ERROR));"
+                        },
+                        {
+                            "type": "Label",
+                            "name": "SimulationStatus",
+                            "caption": "Choose a scenario and run the simulation."
+                        },
+                        {
+                            "type": "List",
+                            "name": "SimulationRows",
+                            "caption": "Timeline and exclusions",
+                            "rowCount": 6,
+                            "add": false,
+                            "delete": false,
+                            "columns": [
+                                {
+                                    "name": "Time",
+                                    "caption": "After (min:sec)",
+                                    "width": "140px"
+                                },
+                                {
+                                    "name": "Name",
+                                    "caption": "Action",
+                                    "width": "auto"
+                                },
+                                {
+                                    "name": "Result",
+                                    "caption": "Planned result or reason",
+                                    "width": "340px"
+                                }
+                            ],
+                            "values": []
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "ExpansionPanel",
             "caption": "External alarm event interface",
             "expanded": false,
             "items": [

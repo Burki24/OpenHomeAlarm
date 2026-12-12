@@ -87,6 +87,22 @@ Das Ereignisprotokoll dient Bedienung und Diagnose. Es ist kein manipulationssic
 
 Eine Quittierung des Alarmgedächtnisses über den Hauptbereich `main` löscht die Speicher aller Alarmbereiche nur als gemeinsamen, vorab geprüften Vorgang. Alarmiert noch ein Bereich oder ist dort ein Alarmausgang aktiv, wird die Quittierung vollständig abgelehnt. Sie beendet weder einen Alarm noch schaltet sie einen Bereich unscharf. Die Quittierung eines ausdrücklich gewählten Zusatzbereichs bleibt auf dessen Alarmgedächtnis beschränkt.
 
+## Funktionstests in der Verwaltungskonsole
+
+Start, Stopp, Export und Simulation erfordern Administratorrechte.
+Die Eskalationssimulation berechnet einen separaten Zeitplan und erhält
+keinen Zugriff auf die Aktionsausführung. Der Geh-Test beobachtet die
+bestehenden Sensormeldungen. Die Alarmverarbeitung hat Vorrang. Eingänge
+mit 24/7- oder alarmierender Störungszuordnung werden anhand ihrer Variablen-ID
+bereichsübergreifend von der Prüfliste ausgeschlossen.
+
+Nur der ausdrücklich bestätigte Push-Test und die wahlweise beim Start
+bestätigten Geh-Test-Meldungen versenden Testnachrichten. Empfänger sind
+alle Geräte der konfigurierten Kachelvisualisierung. Geh-Test-Meldungen
+enthalten den Meldernamen. Der lokale Prüfbericht enthält Bereichs- und
+Meldernamen sowie die Prüfzeiten. Der JSON-Export enthält weder Rohwerte
+noch Zugangsdaten. Beim nächsten Test wird der letzte Bericht ersetzt.
+
 ## Einsatzgrenze
 
 OpenHomeAlarm ist eine Automationslösung und keine zertifizierte Einbruch-, Brand- oder Gefahrenmeldeanlage. Für Personen- oder Sachschutz mit normativen, behördlichen oder versicherungsrechtlichen Anforderungen ist geeignete zertifizierte Sicherheitstechnik einzusetzen.

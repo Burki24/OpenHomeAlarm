@@ -1356,6 +1356,75 @@ Eine Eskalationsstufe entsteht durch die eingetragene Verzögerung: Alle aktiven
 
 Eine vorhandene Zeile kann über das Zahnrad bearbeitet, über **Aktiv** vorübergehend deaktiviert oder über den Papierkorb gelöscht werden. Deaktivieren behält die Konfiguration der Aktion für eine spätere erneute Aktivierung bei. Löschen entfernt die vollständige Aktionszeile. Änderungen an einer bereits laufenden Alarmeskalation sollten vermieden werden; konfigurieren und testen Sie die Aktionen bei unscharfer Anlage.
 
+### Funktionstests und Inbetriebnahme
+
+Öffnen Sie als Symcon-Administrator in der Verwaltungskonsole das
+Instanzformular und klappen Sie **Funktionstests und Inbetriebnahme** auf.
+Übernehmen Sie vorher Ihre Änderungen. Alle drei Funktionen verwenden die
+gespeicherten Einstellungen.
+
+#### Symcon-Push testen
+
+Aktivieren Sie unter **Push-Benachrichtigungen** den Versand und wählen Sie
+die Kachelvisualisierung. Klicken Sie nach dem Speichern auf
+**Symcon-Testnachricht senden**. Nach Bestätigung geht sofort eine als Test
+gekennzeichnete Nachricht an **alle Geräte dieser Visualisierung**, auch bei
+verzögert konfiguriertem Alarmversand. Prüfen Sie den Empfang am Handy.
+Die Rückmeldung in der Konsole bestätigt nur die Annahme durch Symcon.
+
+#### Sensor-Geh-Test
+
+**Die Überwachung bleibt aktiv.** Betätigen Sie nur die angezeigten regulären
+Melder. 24/7-Melder und alarmierende Störungseingänge können auch bei
+unscharfer Anlage einen echten Alarm auslösen. Der Geh-Test lässt Variablen
+mit einer solchen Zuordnung in jedem Bereich aus. Externe Automationen
+reagieren weiterhin wie gewohnt auf echte Sensoränderungen.
+
+1. Schalten Sie alle Bereiche unscharf, setzen Sie aktive Alarmausgänge
+   zurück und beenden Sie den Wartungsmodus.
+2. Wählen Sie unter **Sensor-Geh-Test** einen Alarmbereich und die Dauer
+   von 1 bis 60 Minuten. Der Hauptbereich umfasst alle aktiven Bereiche.
+   Mehrere Zuordnungen desselben Sensors zählen einzeln.
+3. **Geh-Test starten** prüft ohne Testnachrichten. Alternativ sendet
+   **Mit Symcon-Push und Ton starten** nach Bestätigung bei der ersten
+   Auslösung je Variable eine Nachricht mit dem Meldernamen an alle Geräte
+   der gespeicherten Kachelvisualisierung. Ob der Ton hörbar ist, hängt
+   auch von den Geräteeinstellungen ab.
+4. Öffnen und schließen Sie beispielsweise ein Fenster. War es beim Start
+   schon offen, schließen Sie es zuerst. Die Liste zeigt Auslösung und
+   Rückkehr in den Normalzustand mit Uhrzeit. Erst beide Schritte ergeben
+   **Geprüft**. Löst der Melder erneut aus, bleibt er bis zur Rückkehr in
+   den Normalzustand als **Noch ausgelöst** markiert.
+5. Kontrollieren Sie die ausstehenden und nicht verfügbaren Melder. Mit
+   **Geh-Test stoppen** schließen Sie den Test vorzeitig ab. Er endet
+   andernfalls nach der gewählten Zeit. Über **Geh-Test als JSON herunterladen**
+   erhalten Sie den aktuellen oder zuletzt abgeschlossenen Prüfstand.
+
+Schließen des Formulars beendet den Test nicht. Scharfschalten, ein echter
+Alarm, der Wartungsmodus, das Übernehmen der Konfiguration und ein
+Symcon-Neustart unterbrechen ihn. Ausstehende Testmeldungen entfallen.
+Der nächste Geh-Test ersetzt das bisherige Ergebnis.
+
+#### Eskalationssimulation
+
+Wählen Sie einen Alarmbereich, die Auslösekategorie **Zuhause**, **Abwesend**,
+**Nacht** oder **24/7** und die Alarmierungsart. **Bereichsvorgabe verwenden**
+übernimmt die Einstellung des Bereichs. Bei **24/7** gilt immer die normale
+Alarmierung. Klicken Sie auf **Eskalation simulieren**.
+
+Der Zeitplan beginnt bei Alarmbeginn. Er zeigt für einen einzelnen,
+ununterbrochenen Alarm die Reihenfolge der Aktionen, die vorgesehenen
+Symcon- und Pushover-Meldungen sowie die Rücksetzungen. Bei einer
+Alarmdauer von 0 steht anstelle eines festen Rücksetzzeitpunkts
+**Bei Rücksetzung**. Ausgeschlossene Aktionen stehen mit Begründung
+unter den geplanten Schritten. Aktionen, die erst zum Ende der eingestellten
+Alarmdauer oder später fällig wären, werden gesondert ausgewiesen.
+
+Beispielsweise wird eine Sirene bei stiller Alarmierung ausgeschlossen.
+Die Simulation löst weder Alarm noch Schaltbefehle oder Nachrichten aus.
+Für die Prüfung am Gerät verwenden Sie **Signalgeber testen** in der
+gespeicherten Eskalationszeile.
+
 ### Benachrichtigungen
 
 #### Push-Nachricht mit Area und Sensor
@@ -1814,6 +1883,8 @@ Standardwirkung gewünscht ist.
 | `OHA_ExportConfigurationBackup($InstanzID)` | `string` | Exportiert alle Moduleinstellungen als versioniertes JSON. Das Ergebnis kann Codes, Pushover-Zugangsdaten und andere Geheimnisse enthalten. |
 | `OHA_RestoreConfigurationBackup($InstanzID, $JSON)` | `bool` | Stellt ein validiertes Backup nur bei vollständig unscharfen Alarmbereichen wieder her. Fehler führen zur Rückkehr auf die vorherige Konfiguration. |
 | `OHA_TestPushover($InstanzID)` | `bool` | Sendet über die direkten Pushover-Zugangsdaten eine normale Testnachricht ohne Notfall-Wiederholung. |
+| `OHA_ExportWalkTest($InstanzID)` | `string` | Gibt für Administratoren den laufenden oder letzten Geh-Test als JSON mit Unix-Zeitstempeln zurück. Der Wert 0 steht für einen noch fehlenden Zeitpunkt. Ohne Test liegt kein Export vor. |
+| `OHA_ProcessWalkTest($InstanzID)` | `void` | Interner Timer für Fristablauf und optionale Testbestätigungen. Ein manueller Aufruf ist für die Bedienung nicht erforderlich. |
 | `OHA_DeleteRetainedPartitionStatusVariables($InstanzID, $BereichID)` | `bool` | Löscht die vier neutralisierten Statusvariablen eines bereits entfernten Bereichs dauerhaft. Die Funktion verweigert konfigurierte Bereiche und wird normalerweise ausschließlich über die bestätigte Bereinigungsaktion im Instanzformular verwendet. |
 
 Beispiel für eine Statusabfrage:

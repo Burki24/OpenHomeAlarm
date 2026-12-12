@@ -38,6 +38,7 @@ $commands = [
     ['Check entry and exit delays with countdown status', 'php tests/delays.php'],
     ['Check exit-route arming behavior', 'php tests/exit-route.php'],
     ['Check alarm actions', 'php tests/alarm-actions.php'],
+    ['Check commissioning tools and alarm isolation', 'php tests/commissioning.php'],
     ['Check German debug traces and protected data', 'php tests/debug-output.php'],
     ['Check documented alarm push example', 'php tests/push-notification-example.php'],
     ['Check documented camera pre-alarm examples', 'php tests/camera-prealarm-examples.php'],

@@ -101,6 +101,11 @@ Der Release umfasst verbindlich:
     Symcon-Administratoren können den Test bei unscharfer Anlage starten.
     Fristablauf, manueller Stopp und Wiederanlauf verwenden die gespeicherte
     Rücksetzaktion. Eine echte Eskalation übernimmt die Alarmausgänge.
+42. Funktionstests im Instanzformular für Administratoren. Der Symcon-Push-Test
+    sendet eine gekennzeichnete Testmeldung. Der befristete Geh-Test beobachtet
+    reguläre Sensoren mit optionaler Push-Bestätigung und JSON-Protokoll.
+    Die Eskalationssimulation zeigt den Zeitplan und Ausschlussgründe für
+    einen einzelnen Alarm, ohne Aktionen oder Benachrichtigungen auszulösen.
 
 Eine Funktion gilt nur dann als Bestandteil des freigegebenen Releases, wenn
 ihre zugehörigen automatisierten Prüfungen und Praxisfälle der

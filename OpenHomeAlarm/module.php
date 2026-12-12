@@ -13,6 +13,7 @@ use Burki24\OpenHomeAlarm\AlarmDiagnosticsExporter;
 use Burki24\OpenHomeAlarm\AlarmDisarmUserRegistry;
 use Burki24\OpenHomeAlarm\AlarmEscalationConfigurationException;
 use Burki24\OpenHomeAlarm\AlarmEscalationPlan;
+use Burki24\OpenHomeAlarm\AlarmEscalationSimulation;
 use Burki24\OpenHomeAlarm\AlarmEventHistory;
 use Burki24\OpenHomeAlarm\AlarmEventHistoryExporter;
 use Burki24\OpenHomeAlarm\AlarmExternalEvent;
@@ -27,6 +28,7 @@ use Burki24\OpenHomeAlarm\AlarmStateMachine;
 use Burki24\OpenHomeAlarm\AlarmTimerSchedule;
 use Burki24\OpenHomeAlarm\AlarmTriggerValue;
 use Burki24\OpenHomeAlarm\AlarmVisualizationAdapter;
+use Burki24\OpenHomeAlarm\AlarmWalkTest;
 use Burki24\SymconModuleHelper\VariableSearchHelper;
 
 require_once __DIR__ . '/../libs/AlarmCodeProtection.php';
@@ -41,6 +43,7 @@ require_once __DIR__ . '/../libs/AlarmEventHistory.php';
 require_once __DIR__ . '/../libs/AlarmEventHistoryExporter.php';
 require_once __DIR__ . '/../libs/AlarmExternalEvent.php';
 require_once __DIR__ . '/../libs/AlarmEscalationPlan.php';
+require_once __DIR__ . '/../libs/AlarmEscalationSimulation.php';
 require_once __DIR__ . '/../libs/AlarmActionExecutor.php';
 require_once __DIR__ . '/../libs/AlarmFaultMonitor.php';
 require_once __DIR__ . '/../libs/AlarmPartitionRegistry.php';
@@ -51,6 +54,7 @@ require_once __DIR__ . '/../libs/AlarmStateMachine.php';
 require_once __DIR__ . '/../libs/AlarmTimerSchedule.php';
 require_once __DIR__ . '/../libs/AlarmTriggerValue.php';
 require_once __DIR__ . '/../libs/AlarmVisualizationAdapter.php';
+require_once __DIR__ . '/../libs/AlarmWalkTest.php';
 require_once __DIR__ . '/../libs/helper/ConfigurationFormHelper.php';
 require_once __DIR__ . '/../libs/helper/DebugHelper.php';
 require_once __DIR__ . '/../libs/helper/IPSViewHTMLPageHelper.php';
@@ -306,6 +310,8 @@ class OpenHomeAlarm extends IPSModuleStrict
     private const ATTRIBUTE_ALARM_ESCALATION_RUNTIME = 'AlarmEscalationRuntime';
     private const ATTRIBUTE_SIGNAL_GENERATOR_TEST = 'SignalGeneratorTest';
     private const ATTRIBUTE_SIGNAL_GENERATOR_TEST_RESULT = 'SignalGeneratorTestResult';
+    private const ATTRIBUTE_WALK_TEST = 'WalkTest';
+    private const ATTRIBUTE_LAST_WALK_TEST = 'LastWalkTest';
     private const ATTRIBUTE_SIGNAL_GENERATORS_SILENCED = 'SignalGeneratorsSilenced';
     private const ATTRIBUTE_MAIN_SILENT_ARMING = 'MainSilentArming';
     private const ATTRIBUTE_PUSHOVER_EMERGENCY_RECEIPT = 'PushoverEmergencyReceipt';
@@ -337,6 +343,7 @@ class OpenHomeAlarm extends IPSModuleStrict
     private const TIMER_AUTOMATIC_ARMING = 'AutomaticArming';
     private const TIMER_ALARM_ESCALATION = 'AlarmEscalation';
     private const TIMER_SIGNAL_GENERATOR_TEST = 'SignalGeneratorTest';
+    private const TIMER_WALK_TEST = 'WalkTest';
     private const SIGNAL_GENERATOR_TEST_SECONDS = 5;
     private const TIMER_PARTITION_RUNTIME = 'PartitionRuntime';
     private const TIMER_PASSAGE_RUNTIME = 'PassageRuntime';
@@ -457,6 +464,8 @@ class OpenHomeAlarm extends IPSModuleStrict
             $this->RegisterPersistentJsonCache(self::ATTRIBUTE_AUTOMATIC_ARMING_EXECUTIONS);
             $this->RegisterPersistentJsonCache(self::ATTRIBUTE_ALARM_ESCALATION_RUNTIME);
             $this->RegisterPersistentJsonCache(self::ATTRIBUTE_SIGNAL_GENERATOR_TEST);
+            $this->RegisterPersistentJsonCache(self::ATTRIBUTE_WALK_TEST);
+            $this->RegisterPersistentJsonCache(self::ATTRIBUTE_LAST_WALK_TEST);
             $this->RegisterAttributeString(self::ATTRIBUTE_SIGNAL_GENERATOR_TEST_RESULT, '');
             $this->RegisterAttributeInteger(self::ATTRIBUTE_SIGNAL_GENERATORS_SILENCED, 0);
             $this->RegisterAttributeInteger(self::ATTRIBUTE_MAIN_SILENT_ARMING, 0);
@@ -524,6 +533,11 @@ class OpenHomeAlarm extends IPSModuleStrict
                 self::TIMER_SIGNAL_GENERATOR_TEST,
                 0,
                 'OHA_ProcessSignalGeneratorTest($_IPS[\'TARGET\']);'
+            );
+            $this->RegisterTimer(
+                self::TIMER_WALK_TEST,
+                0,
+                'OHA_ProcessWalkTest($_IPS[\'TARGET\']);'
             );
             $this->RegisterTimer(
                 self::TIMER_PARTITION_RUNTIME,
@@ -946,6 +960,7 @@ class OpenHomeAlarm extends IPSModuleStrict
             }
 
             parent::ApplyChanges();
+            $this->InterruptWalkTest();
 
             $this->GuardSecurityConfigurationChanges();
 
@@ -1083,6 +1098,7 @@ class OpenHomeAlarm extends IPSModuleStrict
 
             if (isset($form['actions']) && is_array($form['actions'])) {
                 $this->PopulateExternalAlarmEventForm($form['actions']);
+                $this->PopulateCommissioningForm($form['actions']);
             }
             $this->InsertRetainedPartitionStatusVariableCleanup($form);
 
@@ -1169,6 +1185,33 @@ class OpenHomeAlarm extends IPSModuleStrict
                     throw new RuntimeException($this->Translate('Only a Symcon administrator can change maintenance mode from the instance form.'));
                 }
                 $this->SetMaintenancePaused($Value);
+
+                return;
+            }
+            if ($Ident === 'SimulateEscalation') {
+                $this->RequireCommissioningAdmin();
+                $this->SimulateEscalation($this->CommissioningParameters($Value));
+
+                return;
+            }
+            if ($Ident === 'StartWalkTest' || $Ident === 'StopWalkTest') {
+                $this->RequireCommissioningAdmin();
+                if ($Ident === 'StartWalkTest') {
+                    $this->StartWalkTest($this->CommissioningParameters($Value));
+                } elseif ($Value === true) {
+                    $this->UpdateWalkTest('stopped');
+                } else {
+                    throw new InvalidArgumentException($this->Translate('Invalid test parameters.'));
+                }
+
+                return;
+            }
+            if ($Ident === 'TestSymconPush') {
+                $this->RequireCommissioningAdmin();
+                if ($Value !== true) {
+                    throw new InvalidArgumentException($this->Translate('Invalid test parameters.'));
+                }
+                $this->TestSymconPush();
 
                 return;
             }
@@ -2262,6 +2305,7 @@ class OpenHomeAlarm extends IPSModuleStrict
             }
 
             if ($SenderID === 0 && $Message === IPS_KERNELSTARTED) {
+                $this->InterruptWalkTest();
                 // A physical action whose deadline passed while Symcon was unavailable is not replayed.
                 $this->TakeDuePassageEndScripts();
                 if (!$this->InitializeRuntimeSafely()) {
@@ -2290,6 +2334,10 @@ class OpenHomeAlarm extends IPSModuleStrict
             $faultInputs = $this->ReadConfiguredFaultInputs();
             $isSensorVariable = $this->IsMonitoredSensorVariable($SenderID, $sensors);
             $isFaultVariable = $this->IsMonitoredFaultVariable($SenderID, $faultInputs);
+            if ($isSensorVariable) {
+                // MessageSink's timestamp is a sequence number, not a wall clock.
+                $receivedAt = time();
+            }
             if ($isSensorVariable || $isFaultVariable) {
                 $this->AlarmDebug(__FUNCTION__, __LINE__, 'EMPFANG', 'Meldung einer überwachten Quelle empfangen.', ['Variable' => $SenderID, 'Nachricht' => $Message, 'Wert' => $Message === VM_UPDATE ? ($Data[0] ?? null) : null]);
             }
@@ -2359,6 +2407,9 @@ class OpenHomeAlarm extends IPSModuleStrict
             ]);
             throw $debugException;
         } finally {
+            if (!$debugFailed && ($isSensorVariable ?? false)) {
+                $this->ObserveWalkTest($sensors, $SenderID, $Message, $Data, $receivedAt);
+            }
             if ($runtimeOperation ?? false) {
                 $this->EndRuntimeOperation();
             }
@@ -5435,6 +5486,24 @@ class OpenHomeAlarm extends IPSModuleStrict
         return true;
     }
 
+    /** Returns the current or most recently completed walk test without variable IDs or raw values. */
+    public function ExportWalkTest(): string
+    {
+        $this->RequireCommissioningAdmin();
+        $test = $this->CurrentWalkTest();
+        if ($test === []) {
+            throw new RuntimeException($this->Translate('No walk test to export.'));
+        }
+
+        return json_encode(AlarmWalkTest::report($test), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+    }
+
+    /** Internal deadline timer. An early or stale callback cannot end a newer test. */
+    public function ProcessWalkTest(): void
+    {
+        $this->UpdateWalkTest('deadline');
+    }
+
     /** Adapts legacy helper diagnostics to the alarm envelope without changing vendored sources. */
     protected function SendDebug(string $Message, string $Data, int $Format): bool
     {
@@ -5988,6 +6057,384 @@ class OpenHomeAlarm extends IPSModuleStrict
         return $result['Succeeded'];
     }
 
+    private function CurrentWalkTest(): array
+    {
+        return $this->ReadPersistentJsonCache(self::ATTRIBUTE_WALK_TEST)
+            ?: $this->ReadPersistentJsonCache(self::ATTRIBUTE_LAST_WALK_TEST);
+    }
+
+    /** @return array{string,mixed,mixed} */
+    private function CommissioningParameters(mixed $value): array
+    {
+        $parameters = is_string($value) ? json_decode($value, true, 4) : null;
+        if (!is_array($parameters) || !array_is_list($parameters) || count($parameters) !== 3
+            || !is_string($parameters[0]) || trim($parameters[0]) === '') {
+            throw new InvalidArgumentException($this->Translate('Invalid test parameters.'));
+        }
+        try {
+            $parameters[0] = $this->ResolveEnabledPartitionID($parameters[0]);
+        } catch (UnexpectedValueException) {
+            throw new InvalidArgumentException($this->Translate('Select an enabled alarm partition and apply any changes first.'));
+        }
+
+        return $parameters;
+    }
+
+    private function PopulateCommissioningForm(array &$actions): void
+    {
+        try {
+            $options = $this->CreatePartitionOptions($this->ReadConfiguredPartitions());
+        } catch (UnexpectedValueException) {
+            $options = [['caption' => $this->Translate('Select an enabled alarm partition and apply any changes first.'), 'value' => '']];
+        }
+        $test = $this->CurrentWalkTest();
+        $fields = $test !== [] ? $this->WalkTestFields($test) : [];
+        foreach ($actions as &$section) {
+            if (($section['name'] ?? '') !== 'Commissioning') {
+                continue;
+            }
+            foreach ($section['items'] as &$panel) {
+                if (!isset($panel['items'])) {
+                    continue;
+                }
+                foreach ($panel['items'] as &$item) {
+                    $name = $item['name'] ?? '';
+                    if ($name === 'WalkTestArea' || $name === 'SimulationArea') {
+                        $item['options'] = $options;
+                    }
+                    if (isset($fields[$name])) {
+                        $item = array_replace($item, $fields[$name]);
+                    }
+                }
+                unset($item);
+            }
+            unset($panel);
+        }
+    }
+
+    private function SimulateEscalation(array $parameters): void
+    {
+        [$areaID, $source, $response] = $parameters;
+        if (!in_array($source, AlarmEscalationPlan::ALARM_SOURCES, true)
+            || !in_array($response, ['default', 'normal', 'silent'], true)) {
+            throw new InvalidArgumentException($this->Translate('Invalid test parameters.'));
+        }
+        if ($source === 'always_active' || $response === 'default') {
+            $response = $this->AlarmResponseForPartition($areaID, [], ['ForceNormal' => $source === 'always_active']);
+        }
+        $area = array_column($this->ReadConfiguredPartitions(), 'Name', 'ID')[$areaID];
+        $duration = $this->ReadDelaySeconds(self::PROPERTY_ALARM_DURATION_SECONDS);
+        $sourceName = ['home' => 'Home', 'away' => 'Away', 'night' => 'Night', 'always_active' => '24/7'][$source];
+        $summary = implode(' · ', [
+            $area, $this->Translate($sourceName), $this->Translate($response === 'normal' ? 'Normal' : 'Silent'),
+            $duration === 0 ? $this->Translate('No automatic timeout') : sprintf($this->Translate('Alarm duration: %d seconds'), $duration)
+        ]);
+        try {
+            $rows = AlarmEscalationSimulation::rows(
+                $this->ReadConfiguredAlarmEscalationSteps(),
+                $this->SimulationNotifications($response),
+                $source,
+                $response,
+                $duration,
+                $this->Translate(...)
+            );
+            if ($rows === []) {
+                $summary .= ' ' . $this->Translate('No actions configured.');
+            }
+        } catch (UnexpectedValueException $error) {
+            $rows = [];
+            $summary = $error instanceof AlarmEscalationConfigurationException
+                ? $this->AlarmActionConfigurationStatusCaption($error)
+                : $this->Translate('Check the saved escalation settings.');
+        }
+        $this->UpdateFormField('SimulationRows', 'values', json_encode($rows, JSON_THROW_ON_ERROR));
+        $this->UpdateFormField('SimulationStatus', 'caption', $summary);
+        $this->AlarmDebug(__FUNCTION__, __LINE__, 'AKTION', 'Eskalationsvorschau ohne Ausführung berechnet.', ['Kategorie' => $source, 'Alarmierung' => $response, 'Zeilen' => count($rows)]);
+    }
+
+    /** Reuse the production deadlines on an isolated, unsent alarm cycle. */
+    private function SimulationNotifications(string $response): array
+    {
+        $runtime = AlarmEscalationPlan::start(1);
+        $events = [];
+        if ($this->ReadPropertyInteger(self::PROPERTY_PUSH_NOTIFICATION_MODE) !== 0) {
+            $deadline = $this->ConfiguredPushNotificationDeadline($runtime, [$response]);
+            $events[] = [
+                'Name'   => $this->Translate('Symcon push notification'),
+                'Delay'  => max(0, $deadline - 1),
+                'Reason' => !$this->IsConfiguredPushNotificationEnabled() ? 'No tile visualization configured' : ($deadline ? '' : 'Different alarm response'),
+                'Reset'  => ''
+            ];
+        }
+        if ($this->ReadPropertyInteger(self::PROPERTY_PUSHOVER_NOTIFICATION_MODE) !== 0) {
+            $deadline = $this->ConfiguredPushoverNotificationDeadline($runtime, [$response]);
+            $events[] = [
+                'Name'   => $this->Translate('Pushover notification'),
+                'Delay'  => max(0, $deadline - 1),
+                'Reason' => !$this->IsConfiguredPushoverNotificationEnabled() ? 'Check Pushover credentials' : ($deadline ? '' : 'Different alarm response'),
+                'Reset'  => $this->ConfiguredPushoverPriority() === 2 ? 'Cancel emergency retries' : ''
+            ];
+        }
+
+        return $events;
+    }
+
+    private function WalkTestAllowed(): bool
+    {
+        if (IPS_GetKernelRunlevel() !== KR_READY || $this->IsMaintenancePaused()) {
+            return false;
+        }
+        foreach ($this->ReadPartitionRuntime() as $area) {
+            if ($area['State'] !== self::STATE_DISARMED || $area['Mode'] !== self::MODE_NONE) {
+                return false;
+            }
+        }
+
+        return $this->ReadAttributeInteger(self::ATTRIBUTE_ALARM_OUTPUT_ACTIVE) === 0
+            && !AlarmPartitionAlarmRegistry::aggregate($this->ReadPartitionAlarmStates())['OutputActive']
+            && !$this->GetValue(self::IDENT_ALARM_OUTPUT_ACTIVE)
+            && !$this->GetValue(self::IDENT_SIGNAL_GENERATOR_ACTIVE);
+    }
+
+    private function LockWalkTest(): string
+    {
+        $name = 'OpenHomeAlarm.WalkTest.' . ($this->InstanceID ?? 0);
+        if (!IPS_SemaphoreEnter($name, 1000)) {
+            throw new RuntimeException($this->Translate('OpenHomeAlarm is processing another operation. Please try again.'));
+        }
+
+        return $name;
+    }
+
+    private function StartWalkTest(array $parameters): void
+    {
+        [$areaID, $minutes, $notify] = $parameters;
+        if (!is_int($minutes) || $minutes < 1 || $minutes > 60 || !is_bool($notify)) {
+            throw new InvalidArgumentException($this->Translate('Invalid test parameters.'));
+        }
+        if ($notify && !$this->IsConfiguredPushNotificationEnabled()) {
+            throw new RuntimeException($this->Translate('Enable Symcon push, select a tile visualization and apply the changes first.'));
+        }
+        $lock = $this->LockWalkTest();
+        try {
+            $admitted = $this->BeginRuntimeOperation(requireIdle: true);
+            if (!$admitted || !$this->WalkTestAllowed()) {
+                throw new RuntimeException($this->Translate('Disarm all areas, end maintenance and reset all alarm outputs before starting a walk test.'));
+            }
+            $existing = $this->ReadPersistentJsonCache(self::ATTRIBUTE_WALK_TEST);
+            if (($existing['Status'] ?? '') === 'running') {
+                throw new RuntimeException($this->Translate('A walk test is already running. Stop it first.'));
+            }
+            $test = AlarmWalkTest::start(
+                $this->ReadConfiguredSensors(),
+                $this->ReadConfiguredFaultInputs(),
+                array_column($this->ReadConfiguredPartitions(), 'Name', 'ID'),
+                $areaID,
+                $minutes,
+                $notify,
+                time(),
+                $this->ResolveSensorDisplayName(...),
+                $this->GetSensorTriggerState(...)
+            );
+            if ($test['Rows'] === []) {
+                throw new RuntimeException($this->Translate('No eligible sensors in this area. Check the assignments and 24/7 inputs.'));
+            }
+            if ($this->SetTimerInterval(self::TIMER_WALK_TEST, $notify ? 1000 : $minutes * 60000) === false) {
+                throw new RuntimeException($this->Translate('Unable to schedule the end of the walk test.'));
+            }
+            $this->WritePersistentJsonCache(self::ATTRIBUTE_WALK_TEST, $test);
+            $this->ClearPersistentJsonCache(self::ATTRIBUTE_LAST_WALK_TEST);
+            $this->AlarmDebug(__FUNCTION__, __LINE__, 'AKTION', 'Geh-Test gestartet.', ['Minuten' => $minutes, 'Zuordnungen' => count($test['Rows']), 'Push' => $notify]);
+        } finally {
+            IPS_SemaphoreLeave($lock);
+            if ($admitted ?? false) {
+                $this->EndRuntimeOperation();
+            }
+        }
+        $this->RefreshWalkTestForm($test, true);
+    }
+
+    private function InterruptWalkTest(): void
+    {
+        try {
+            $this->UpdateWalkTest('interrupted');
+        } catch (Throwable $exception) {
+            $this->AlarmDebug(__FUNCTION__, __LINE__, 'FEHLER', 'Geh-Test konnte nicht unterbrochen werden.', ['Fehlertyp' => $exception::class]);
+        }
+    }
+
+    private function ObserveWalkTest(array $sensors, int $variableID, int $message, array $data, int $timestamp): void
+    {
+        try {
+            $this->UpdateWalkTest('observe', $sensors, $variableID, $message === VM_UPDATE ? ($data[0] ?? null) : null, $timestamp);
+        } catch (Throwable $exception) {
+            // Diagnostics may never interrupt the real sensor or alarm path.
+            $this->AlarmDebug(__FUNCTION__, __LINE__, 'FEHLER', 'Geh-Test konnte die Meldung nicht auswerten.', ['Fehlertyp' => $exception::class]);
+        }
+    }
+
+    private function UpdateWalkTest(string $reason, array $sensors = [], int $variableID = 0, mixed $value = null, int $timestamp = 0): void
+    {
+        if ($reason !== 'deadline' && $this->ReadPersistentJsonCache(self::ATTRIBUTE_WALK_TEST) === []) {
+            return;
+        }
+        $lock = $this->LockWalkTest();
+        try {
+            $test = $this->ReadPersistentJsonCache(self::ATTRIBUTE_WALK_TEST);
+            if (($test['Status'] ?? '') !== 'running') {
+                if ($reason === 'deadline') {
+                    $this->SetTimerInterval(self::TIMER_WALK_TEST, 0);
+                }
+
+                return;
+            }
+            $now = time();
+            if ($now >= $test['Deadline']) {
+                $reason = 'finished';
+            } elseif ($reason === 'deadline' && $test['Notify'] && empty($test['Pending'])) {
+                return;
+            } elseif (($reason === 'observe' || $reason === 'deadline') && !$this->WalkTestAllowed()) {
+                $reason = 'interrupted';
+            } elseif ($reason === 'deadline' && !$test['Notify']) {
+                $this->SetTimerInterval(self::TIMER_WALK_TEST, ($test['Deadline'] - $now) * 1000);
+
+                return;
+            }
+
+            if ($reason === 'observe') {
+                $type = $this->GetSymconVariable($variableID)['VariableType'] ?? null;
+                if (!AlarmWalkTest::record($test, $sensors, $variableID, $type, $value, $timestamp)) {
+                    return;
+                }
+                $this->AlarmDebug(__FUNCTION__, __LINE__, 'EMPFANG', 'Zustandswechsel im Geh-Test erfasst.', ['Variable' => $variableID]);
+            } elseif ($reason === 'deadline') {
+                // Consume before dispatch. Do not hold the walk test lock during a network call.
+                $message = sprintf($this->Translate('Walk test: %s triggered. No alarm.'), array_shift($test['Pending']));
+            } elseif ($reason === 'notification_failed') {
+                if ($timestamp !== $test['StartedAt']) {
+                    return;
+                }
+                $test['NotificationFailed'] = true;
+            } else {
+                $test['Status'] = $reason;
+                $test['StoppedAt'] = min($now, $test['Deadline']);
+                unset($test['Pending'], $test['Confirmed']);
+                $this->SetTimerInterval(self::TIMER_WALK_TEST, 0);
+                $this->AlarmDebug(__FUNCTION__, __LINE__, 'AKTION', 'Geh-Test beendet.', ['Grund' => $reason]);
+            }
+            if ($test['Status'] === 'running') {
+                $this->WritePersistentJsonCache(self::ATTRIBUTE_WALK_TEST, $test);
+            } else {
+                $this->WritePersistentJsonCache(self::ATTRIBUTE_LAST_WALK_TEST, $test);
+                $this->ClearPersistentJsonCache(self::ATTRIBUTE_WALK_TEST);
+            }
+        } finally {
+            IPS_SemaphoreLeave($lock);
+        }
+        if (isset($message)) {
+            if (!$this->SendCommissioningNotification($message)) {
+                $this->UpdateWalkTest('notification_failed', timestamp: $test['StartedAt']);
+            }
+
+            return;
+        }
+        $this->RefreshWalkTestForm($test, $test['Status'] !== 'running');
+    }
+
+    private function WalkTestFields(array $test): array
+    {
+        $report = AlarmWalkTest::report($test);
+        $status = match ($test['Status']) {
+            'running'  => sprintf($this->Translate('Walk test running until %s'), date('H:i:s', $test['Deadline'])),
+            'stopped'  => $this->Translate('Walk test stopped'),
+            'finished' => $this->Translate('Walk test finished'),
+            default    => $this->Translate('Walk test interrupted')
+        };
+        $caption = sprintf($this->Translate('%s · %s · %d of %d passed'), $status, $report['Area'], $report['Passed'], count($report['Sensors']));
+        if ($test['NotificationFailed']) {
+            $caption .= ' ' . $this->Translate('At least one test notification failed.');
+        }
+        $rows = $report['Sensors'];
+        foreach ($rows as &$row) {
+            $row['Result'] = $this->Translate($row['Result']);
+            foreach (['TriggeredAt', 'ResetAt'] as $time) {
+                $row[$time] = $row[$time] ? date('H:i:s', $row[$time]) : '–';
+            }
+        }
+        unset($row);
+
+        $running = $test['Status'] === 'running';
+        $fields = [
+            'WalkTestStatus'    => ['caption' => $caption],
+            'WalkTestRows'      => ['values' => $rows],
+            'WalkTestStart'     => ['enabled' => !$running],
+            'WalkTestStartPush' => ['enabled' => !$running],
+            'WalkTestStop'      => ['enabled' => $running],
+            'WalkTestDownload'  => ['enabled' => true],
+            'WalkTestArea'      => ['enabled' => !$running],
+            'WalkTestMinutes'   => ['enabled' => !$running]
+        ];
+        if ($running) {
+            $fields['WalkTestArea']['value'] = $test['AreaID'];
+            $fields['WalkTestMinutes']['value'] = intdiv($test['Deadline'] - $test['StartedAt'], 60);
+        }
+
+        return $fields;
+    }
+
+    private function RefreshWalkTestForm(array $test, bool $updateControls): void
+    {
+        foreach ($this->WalkTestFields($test) as $field => $properties) {
+            if (!$updateControls && isset($properties['enabled'])) {
+                continue;
+            }
+            foreach ($properties as $parameter => $value) {
+                $this->UpdateFormField($field, $parameter, is_array($value) ? json_encode($value, JSON_THROW_ON_ERROR) : $value);
+            }
+        }
+    }
+
+    private function RequireCommissioningAdmin(): void
+    {
+        if (!IPS_IsAdministrator()) {
+            throw new RuntimeException($this->Translate('Only a Symcon administrator can run commissioning tests.'));
+        }
+    }
+
+    private function TestSymconPush(): void
+    {
+        if (!$this->IsConfiguredPushNotificationEnabled()) {
+            $result = $this->Translate('Enable Symcon push, select a tile visualization and apply the changes first.');
+        } elseif ($this->SendCommissioningNotification($this->Translate('Test notification from OpenHomeAlarm. No alarm.'))) {
+            $result = $this->Translate('Symcon accepted the test notification. Check receipt on your device.');
+        } else {
+            $result = $this->Translate('Symcon could not send the test notification. Check the tile visualization and the debug log.');
+        }
+        $this->UpdateFormField('PushTestResult', 'caption', $result);
+    }
+
+    private function SendCommissioningNotification(string $message): bool
+    {
+        try {
+            $accepted = $this->IsConfiguredPushNotificationEnabled() && function_exists('VISU_PostNotificationEx')
+                && VISU_PostNotificationEx(
+                    $this->ReadPropertyInteger(self::PROPERTY_PUSH_NOTIFICATION_TILE_ID),
+                    $this->Translate('OpenHomeAlarm test'),
+                    $this->ShortenPushNotificationText($message, 256),
+                    'Information',
+                    'digital',
+                    $this->InstanceID
+                ) !== false;
+        } catch (Throwable $exception) {
+            $this->AlarmDebug(__FUNCTION__, __LINE__, 'FEHLER', 'Testnachricht konnte nicht übergeben werden.', ['Fehlertyp' => $exception::class]);
+
+            return false;
+        }
+        $this->AlarmDebug(__FUNCTION__, __LINE__, 'EMPFANG', 'Symcon-Push für Funktionstest angefordert.', ['Angenommen' => $accepted]);
+
+        return $accepted;
+    }
+
     private function SetMaintenancePaused(bool $paused): void
     {
         if (IPS_GetKernelRunlevel() !== KR_READY) {
@@ -6087,6 +6534,7 @@ class OpenHomeAlarm extends IPSModuleStrict
 
     private function StopRuntimeForMaintenance(): void
     {
+        $this->InterruptWalkTest();
         foreach ([
             self::TIMER_EXIT_DELAY, self::TIMER_ENTRY_DELAY, self::TIMER_DELAY_STATUS,
             self::TIMER_ALARM_DURATION, self::TIMER_SENSOR_INTEGRITY, self::TIMER_AUTOMATIC_ARMING,
@@ -14389,10 +14837,11 @@ HTML;
 
     private function ReloadConfigurationFormIfLockChanged(bool $wasConfigurationLocked): void
     {
-        if (
-            $wasConfigurationLocked !== $this->IsSecurityConfigurationLocked()
-            && method_exists($this, 'ReloadForm')
-        ) {
+        $locked = $this->IsSecurityConfigurationLocked();
+        if (!$wasConfigurationLocked && $locked) {
+            $this->InterruptWalkTest();
+        }
+        if ($wasConfigurationLocked !== $locked && method_exists($this, 'ReloadForm')) {
             $this->ReloadForm();
         }
     }

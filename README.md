@@ -38,8 +38,10 @@ aktuellen Symcon-Namen, keine automatisch ergänzten IDs.
    Auswahlkreis im selben Bereichsbutton auch mehrere Bereiche für die nächste
    gemeinsame Scharfschaltung markiert werden. `main` steht dabei für alle
    aktiven Bereiche und ersetzt einzelne Markierungen.
-5. Mit einem Testlauf prüfen, ob Sensorblocker, Unscharfschaltung und Aktionen
-   wie erwartet funktionieren.
+5. Unter [Funktionstests und Inbetriebnahme](OpenHomeAlarm/README.md#funktionstests-und-inbetriebnahme)
+   den Symcon-Push testen, reguläre Sensoren im Geh-Test prüfen und den
+   Ablauf der Alarmeskalation simulieren. Prüfen Sie anschließend auch die
+   Scharfschaltbereitschaft und die Unscharfschaltung.
 
 Unter **Ansicht → Sichtbare Bedienelemente** kann die gemeinsame Kachel- und
 IPSView-Ausgabe bei Bedarf vereinfacht werden. Der zuletzt angezeigte
