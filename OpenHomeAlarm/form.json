@@ -2374,6 +2374,231 @@
                             "values": []
                         }
                     ]
+                },
+                {
+                    "type": "ExpansionPanel",
+                    "name": "FaultInspectionPanel",
+                    "caption": "Check fault inputs",
+                    "expanded": false,
+                    "items": [
+                        {
+                            "type": "Label",
+                            "caption": "Read the current raw values and compare them with the saved rules. The list is a snapshot."
+                        },
+                        {
+                            "type": "Button",
+                            "caption": "Read fault inputs",
+                            "onClick": "IPS_RequestAction($id, \"InspectFaultInputs\", true);"
+                        },
+                        {
+                            "type": "Label",
+                            "name": "FaultInspectionStatus",
+                            "caption": "Run the check to see the result."
+                        },
+                        {
+                            "type": "List",
+                            "name": "FaultInspectionRows",
+                            "caption": "Fault input evaluation",
+                            "rowCount": 6,
+                            "add": false,
+                            "delete": false,
+                            "columns": [
+                                {
+                                    "name": "Name",
+                                    "caption": "Fault input",
+                                    "width": "auto"
+                                },
+                                {
+                                    "name": "Area",
+                                    "caption": "Alarm partition",
+                                    "width": "132px"
+                                },
+                                {
+                                    "name": "Current",
+                                    "caption": "Current raw value",
+                                    "width": "136px"
+                                },
+                                {
+                                    "name": "Rule",
+                                    "caption": "Rule",
+                                    "width": "116px"
+                                },
+                                {
+                                    "name": "Reference",
+                                    "caption": "Saved value",
+                                    "width": "122px"
+                                },
+                                {
+                                    "name": "Result",
+                                    "caption": "Test result",
+                                    "width": "185px"
+                                }
+                            ],
+                            "values": []
+                        }
+                    ]
+                },
+                {
+                    "type": "ExpansionPanel",
+                    "name": "SensorInspectionPanel",
+                    "caption": "Simulate sensor evaluation",
+                    "expanded": false,
+                    "items": [
+                        {
+                            "type": "Label",
+                            "caption": "Select a saved sensor and enter a raw value. This evaluates only its rule. The actual input and alarm state remain unchanged."
+                        },
+                        {
+                            "type": "Select",
+                            "name": "ProbeSensor",
+                            "caption": "Sensor",
+                            "width": "100%",
+                            "options": [
+                                {
+                                    "caption": "No saved sensors",
+                                    "value": ""
+                                }
+                            ]
+                        },
+                        {
+                            "type": "ValidationTextBox",
+                            "name": "ProbeRawValue",
+                            "caption": "Test value (raw)",
+                            "width": "100%"
+                        },
+                        {
+                            "type": "Button",
+                            "caption": "Evaluate test value",
+                            "onClick": "IPS_RequestAction($id, \"SimulateSensorInput\", json_encode([$ProbeSensor, $ProbeRawValue], JSON_THROW_ON_ERROR));"
+                        },
+                        {
+                            "type": "Label",
+                            "name": "ProbeResult",
+                            "caption": "Run the check to see the result."
+                        }
+                    ]
+                },
+                {
+                    "type": "ExpansionPanel",
+                    "name": "SchedulePreviewPanel",
+                    "caption": "Preview automatic arming",
+                    "expanded": false,
+                    "items": [
+                        {
+                            "type": "Label",
+                            "caption": "Next ten scheduled times from the next minute in server time. Readiness is checked at runtime."
+                        },
+                        {
+                            "type": "Button",
+                            "caption": "Show next scheduled times",
+                            "onClick": "IPS_RequestAction($id, \"PreviewAutomaticArming\", true);"
+                        },
+                        {
+                            "type": "Label",
+                            "name": "ArmingPreviewStatus",
+                            "caption": "Run the check to see the result."
+                        },
+                        {
+                            "type": "List",
+                            "name": "ArmingPreviewRows",
+                            "caption": "Upcoming arming times",
+                            "rowCount": 6,
+                            "add": false,
+                            "delete": false,
+                            "columns": [
+                                {
+                                    "name": "Name",
+                                    "caption": "Name",
+                                    "width": "auto"
+                                },
+                                {
+                                    "name": "Weekday",
+                                    "caption": "Weekday",
+                                    "width": "120px"
+                                },
+                                {
+                                    "name": "Date",
+                                    "caption": "Date",
+                                    "width": "108px"
+                                },
+                                {
+                                    "name": "Time",
+                                    "caption": "Time",
+                                    "width": "82px"
+                                },
+                                {
+                                    "name": "Offset",
+                                    "caption": "UTC offset",
+                                    "width": "105px"
+                                },
+                                {
+                                    "name": "Mode",
+                                    "caption": "Arming mode",
+                                    "width": "144px"
+                                },
+                                {
+                                    "name": "Bypass",
+                                    "caption": "Bypass requested",
+                                    "width": "123px"
+                                }
+                            ],
+                            "values": []
+                        }
+                    ]
+                },
+                {
+                    "type": "ExpansionPanel",
+                    "name": "ConfigurationCheckPanel",
+                    "caption": "Configuration review",
+                    "expanded": false,
+                    "items": [
+                        {
+                            "type": "Label",
+                            "caption": "Check saved settings and current availability without triggering actions. The JSON download runs a fresh check and excludes raw values and credentials."
+                        },
+                        {
+                            "type": "Button",
+                            "caption": "Check configuration",
+                            "onClick": "IPS_RequestAction($id, \"CheckAlarmConfiguration\", true);"
+                        },
+                        {
+                            "type": "Label",
+                            "name": "ConfigurationCheckStatus",
+                            "caption": "Run the check to see the result."
+                        },
+                        {
+                            "type": "List",
+                            "name": "ConfigurationCheckRows",
+                            "caption": "Findings and recommendations",
+                            "rowCount": 6,
+                            "add": false,
+                            "delete": false,
+                            "columns": [
+                                {
+                                    "name": "Level",
+                                    "caption": "Severity",
+                                    "width": "102px"
+                                },
+                                {
+                                    "name": "Section",
+                                    "caption": "Section",
+                                    "width": "188px"
+                                },
+                                {
+                                    "name": "Detail",
+                                    "caption": "Finding and recommendation",
+                                    "width": "auto"
+                                }
+                            ],
+                            "values": []
+                        },
+                        {
+                            "type": "Button",
+                            "caption": "Download report as JSON",
+                            "onClick": "echo 'data:application/json;charset=utf-8;base64,' . base64_encode(OHA_ExportConfigurationCheck($id));",
+                            "download": "openhomealarm-configuration-check.json"
+                        }
+                    ]
                 }
             ]
         },

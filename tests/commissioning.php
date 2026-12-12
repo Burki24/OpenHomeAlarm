@@ -9,6 +9,19 @@ function IPS_IsAdministrator(): bool
     return $GLOBALS['commissioningAdmin'] ?? true;
 }
 
+function IPS_InstanceExists(int $id): bool
+{
+    return in_array($id, [12345, 12346, 12347], true);
+}
+
+function IPS_GetInstance(int $id): array
+{
+    return [
+        'ModuleInfo'     => ['ModuleID' => $id === 12346 ? '{OTHER}' : '{B5B875BB-9B76-45FD-4E67-2607E45B3AC4}'],
+        'InstanceStatus' => $id === 12347 ? 104 : 102
+    ];
+}
+
 function testField(OpenHomeAlarm $instance, string $name): mixed
 {
     foreach (array_reverse($instance->TestFormUpdates()) as $update) {
@@ -264,6 +277,167 @@ assertAlarmAction(
     'An unavailable variable invalidates the previous result without sending a test notification.'
 );
 $shared->RequestAction('StopWalkTest', true);
+
+// Form-only diagnostics must not execute real actions, persist state or echo payloads.
+$testActions = $testPushNotifications = [];
+$testVariables[4011] = ['VariableType' => 3];
+$testVariables[4012] = ['VariableType' => 2];
+$testValues = [4001 => false, 4002 => true, 4010 => 2, 4011 => 'private sample', 4012 => 1.5];
+$checks = new TestablePushoverOpenHomeAlarm();
+$checks->Create();
+$checks->TestSetPropertyString('Partitions', '[{"ID":"main","Name":"All"},{"ID":"house","Name":"House"}]');
+$checks->TestSetPropertyString('Sensors', json_encode([
+    ['Partition_house' => true, 'TriggerCondition' => 'not_equals', 'TriggerValue' => '0'] + alarmActionSensor(4010, false),
+    ['Partition_main' => true, 'TriggerValue' => '3'] + alarmActionSensor(4010, false),
+    ['TriggerValue' => '1.50'] + alarmActionSensor(4012, false),
+    ['TriggerValue' => 'open'] + alarmActionSensor(4011, false),
+    alarmActionSensor(4001, false)
+], JSON_THROW_ON_ERROR));
+$checks->TestSetPropertyString('FaultInputs', json_encode([
+    ['VariableID' => 4010, 'Name' => 'Battery', 'TriggerCondition' => 'not_equals', 'TriggerValue' => '0'],
+    ['VariableID' => 4011, 'Name' => 'Communication', 'TriggerValue' => 'offline'],
+    ['VariableID' => 4002, 'Enabled' => false, 'TriggerValue' => 'true'],
+    ['VariableID' => 4999, 'Name' => 'Missing input', 'TriggerValue' => 'true']
+], JSON_THROW_ON_ERROR));
+$checks->TestSetPropertyString('AutomaticArmingSchedules', '[{"Name":"Weekly","Time":"07:15","Mode":"away","Monday":true}]');
+$checks->TestSetPropertyInteger('PushNotificationMode', 1);
+$checks->TestSetPropertyInteger('PushNotificationTileID', 23456);
+$checks->TestSetPropertyInteger('AlarmDurationSeconds', 15);
+$checks->TestSetPropertyString('AlarmEscalationSteps', json_encode([
+    ['Name' => 'Too late', 'Action' => $alarmAction, 'DelaySeconds' => 30],
+    ['Name' => 'Siren', 'Action' => $alarmAction, 'SignalGenerator' => true, 'ResetMode' => 1]
+], JSON_THROW_ON_ERROR));
+$checks->TestSetPropertyString('PushoverApplicationToken', str_repeat('Z', 30));
+$checks->ApplyChanges();
+$testActions = $testPushNotifications = [];
+$beforeChecks = [$checks->TestAttributes(), $checks->TestTimers(), $checks->TestWrittenValues(), $testValues];
+$checkForm = json_decode($checks->GetConfigurationForm(), true, 512, JSON_THROW_ON_ERROR);
+$options = findAlarmActionFormField($checkForm['actions'], 'ProbeSensor')['options'] ?? [];
+assertAlarmAction(count($options) === 5 && $options[0]['value'] !== $options[1]['value'], 'Each saved sensor assignment needs an unambiguous choice.');
+$checks->RequestAction('InspectFaultInputs', true);
+$faultRows = testField($checks, 'FaultInspectionRows');
+assertAlarmAction(array_column($faultRows, 'Result') === ['Fault active', 'No fault', 'Disabled', 'Variable missing']
+    && $faultRows[0]['Current'] === '2' && $faultRows[0]['Reference'] === '0' && $faultRows[0]['Rule'] === 'Normal value'
+    && $faultRows[1]['Rule'] === 'Fault value', 'Inspect fault states from the current typed values without activating the fault engine.');
+$probe = static function (string $key, string $input) use ($checks): string
+{
+    $checks->RequestAction('SimulateSensorInput', json_encode([$key, $input], JSON_THROW_ON_ERROR));
+
+    return testField($checks, 'ProbeResult');
+};
+foreach ([[0, '2', 'Would trigger'], [1, '2', 'Would not trigger'], [1, '3', 'Would trigger'],
+    [2, '1.5', 'Would trigger'], [3, 'open ', 'Would not trigger'], [3, 'open', 'Would trigger'],
+    [4, '1', 'Would trigger'], [4, 'false', 'Would not trigger'], [4, 'no', 'Invalid test value'],
+    [0, 'not a number', 'Invalid test value'], [2, '1e9999', 'Invalid test value'],
+    [0, PHP_INT_MAX . '0', 'Invalid test value'], [0, '-000', 'Would not trigger'],
+    [1, '003', 'Would trigger']] as [$row, $input, $result]) {
+    assertAlarmAction(str_contains($probe($options[$row]['value'], $input), $result), 'Unexpected evaluation for ' . $input);
+}
+assertAlarmAction(str_contains($probe('unknown', '1'), 'Select a saved sensor'), 'Stale or forged probes must be rejected.');
+$checks->RequestAction('PreviewAutomaticArming', true);
+$appointments = testField($checks, 'ArmingPreviewRows');
+assertAlarmAction(count($appointments) === 10 && $appointments[0]['Weekday'] === 'Monday'
+    && $appointments[0]['Time'] === '07:15' && $appointments[0]['Name'] === 'Weekly', 'Preview uses the saved weekly schedule.');
+$checks->RequestAction('CheckAlarmConfiguration', true);
+$reportJSON = $checks->ExportConfigurationCheck();
+$report = json_decode($reportJSON, true, 512, JSON_THROW_ON_ERROR);
+assertAlarmAction(
+    $report['Errors'] >= 2 && $report['Warnings'] >= 2 && $report['Checks'] === testField($checks, 'ConfigurationCheckRows')
+    && str_contains($reportJSON, 'Too late') && str_contains($reportJSON, 'Night') && str_contains($reportJSON, 'tile visualization')
+    && !str_contains($reportJSON, 'private sample') && !str_contains($reportJSON, 'ZZZZ') && !str_contains($reportJSON, 'parameters'),
+    'Configuration findings and export must agree and exclude sensitive values.'
+);
+$commissioningAdmin = false;
+foreach (['InspectFaultInputs', 'SimulateSensorInput', 'PreviewAutomaticArming', 'CheckAlarmConfiguration'] as $action) {
+    $payload = $action === 'SimulateSensorInput' ? json_encode([$options[0]['value'], '2'], JSON_THROW_ON_ERROR) : true;
+    rejectCommissioning(fn () => $checks->RequestAction($action, $payload));
+}
+rejectCommissioning(fn () => $checks->ExportConfigurationCheck());
+$commissioningAdmin = true;
+assertAlarmAction($beforeChecks === [$checks->TestAttributes(), $checks->TestTimers(), $checks->TestWrittenValues(), $testValues]
+    && !$testActions && !$testPushNotifications && !$checks->TestPushoverRequests(), 'Read-only commissioning must not touch alarm state, inputs, schedules or delivery.');
+
+foreach (['InspectFaultInputs', 'PreviewAutomaticArming', 'CheckAlarmConfiguration'] as $action) {
+    rejectCommissioning(fn () => $checks->RequestAction($action, '1'));
+}
+foreach (['{', '[]', '[0,"1"]', '["sensor",true]'] as $payload) {
+    rejectCommissioning(fn () => $checks->RequestAction('SimulateSensorInput', $payload));
+}
+$savedTestValues = $testValues;
+unset($testValues[4011]);
+$checks->RequestAction('InspectFaultInputs', true);
+assertAlarmAction(testField($checks, 'FaultInspectionRows')[1]['Result'] === 'Unreadable', 'A failed read must never be shown as healthy.');
+$testValues = $savedTestValues;
+$checks->TestSetPropertyString('AutomaticArmingSchedules', '[{"Time":"33:00","Mode":"away","Monday":true}]');
+$checks->TestSetPropertyString('AlarmEscalationSteps', json_encode([
+    ['Name' => 'Broken reset', 'Action' => $alarmAction, 'SignalGenerator' => true, 'ResetMode' => 0]
+], JSON_THROW_ON_ERROR));
+$checks->TestSetPropertyInteger('PushoverNotificationMode', 1);
+$checks->TestSetPropertyString('Partitions', '[{"ID":"house","Name":"House"}]');
+$checks->RequestAction('PreviewAutomaticArming', true);
+$checks->RequestAction('InspectFaultInputs', true);
+assertAlarmAction(
+    testField($checks, 'ArmingPreviewRows') === [] && testField($checks, 'FaultInspectionRows') === [],
+    'Invalid settings must clear earlier observations.'
+);
+$broken = $checks->ExportConfigurationCheck();
+assertAlarmAction(
+    json_decode($broken, true)['Errors'] === 5 && str_contains($broken, 'Broken reset')
+    && str_contains($broken, 'HH:MM') && str_contains($broken, 'main') && !str_contains($broken, 'ZZZZ'),
+    'Invalid areas must not conceal separate reset, schedule and destination errors.'
+);
+
+$checks->TestSetPropertyString('Partitions', '[{"ID":"main","Name":"All"}]');
+$checks->TestSetPropertyString('Sensors', json_encode([
+    ['ArmNight' => true, 'ArmHome' => true] + alarmActionSensor(4001, false)
+], JSON_THROW_ON_ERROR));
+assertAlarmAction(str_contains($probe($options[0]['value'], '1'), 'Select a saved sensor'), 'A changed assignment invalidates old selections.');
+$checks->TestSetPropertyString('FaultInputs', '[{"VariableID":4011,"TriggerValue":"offline"}]');
+$checks->TestSetPropertyString('AutomaticArmingSchedules', '[]');
+$checks->TestSetPropertyString('AlarmEscalationSteps', json_encode([
+    ['Name' => 'Fixed reset', 'Action' => $alarmAction, 'SignalGenerator' => true, 'ResetMode' => 1]
+], JSON_THROW_ON_ERROR));
+$checks->TestSetPropertyString('PushoverUserKey', str_repeat('U', 30));
+foreach ([12346, 12347] as $tile) {
+    $checks->TestSetPropertyInteger('PushNotificationTileID', $tile);
+    assertAlarmAction(
+        json_decode($checks->ExportConfigurationCheck(), true)['Errors'] === 1,
+        'Reject inactive tiles and unrelated instances.'
+    );
+}
+$checks->TestSetPropertyInteger('PushNotificationTileID', 12345);
+$checks->RequestAction('PreviewAutomaticArming', true);
+assertAlarmAction(
+    testField($checks, 'ArmingPreviewRows') === [] && testField($checks, 'ArmingPreviewStatus') === 'No enabled schedules.',
+    'An empty schedule must be distinguishable from an invalid one.'
+);
+$fixed = json_decode($checks->ExportConfigurationCheck(), true, 512, JSON_THROW_ON_ERROR);
+assertAlarmAction(!$fixed['Errors'] && !$fixed['Warnings'] && !str_contains(json_encode($fixed), 'UUUU')
+    && !str_contains(json_encode($fixed), 'offline'), 'A new report reflects repairs and excludes sensitive values.');
+$testValues[4011] = 'offline';
+assertAlarmAction(json_decode($checks->ExportConfigurationCheck(), true)['Warnings'] === 1, 'Export must recheck the inputs.');
+$testValues[4011] = 'private sample';
+$checks->TestSetPropertyInteger('PushNotificationMode', 2);
+$checks->TestSetPropertyInteger('PushNotificationDelaySeconds', 15);
+assertAlarmAction(json_decode($checks->ExportConfigurationCheck(), true)['Warnings'] === 1, 'A notification at timeout may be skipped.');
+$checks->TestSetPropertyInteger('AlarmDurationSeconds', 0);
+assertAlarmAction(!json_decode($checks->ExportConfigurationCheck(), true)['Warnings'], 'Unlimited duration has no cutoff.');
+assertAlarmAction($beforeChecks === [$checks->TestAttributes(), $checks->TestTimers(), $checks->TestWrittenValues(), $testValues]
+    && !$testActions && !$testPushNotifications && !$checks->TestPushoverRequests(), 'Recovery checks stay read-only.');
+
+// Run the four checks on an armed fixture and verify that a positive probe remains hypothetical.
+$checks->ApplyChanges();
+assertAlarmAction($checks->ArmAway(0), 'The repaired configuration should arm in the fixture.');
+$armed = [$checks->TestAttributes(), $checks->TestTimers(), $checks->TestWrittenValues(), $testValues];
+$liveForm = json_decode($checks->GetConfigurationForm(), true, 512, JSON_THROW_ON_ERROR);
+$selection = findAlarmActionFormField($liveForm['actions'], 'ProbeSensor')['options'][0]['value'];
+assertAlarmAction(str_contains($probe($selection, 'true'), 'Would trigger'), 'Positive probe on armed fixture.');
+foreach (['InspectFaultInputs', 'PreviewAutomaticArming', 'CheckAlarmConfiguration'] as $action) {
+    $checks->RequestAction($action, true);
+}
+$checks->ExportConfigurationCheck();
+assertAlarmAction($armed === [$checks->TestAttributes(), $checks->TestTimers(), $checks->TestWrittenValues(), $testValues]
+    && !$testActions && !$testPushNotifications && !$checks->TestPushoverRequests(), 'A positive simulation must leave armed areas and alarms alone.');
 
 fwrite(STDOUT, "OpenHomeAlarm commissioning checks passed.\n");
 

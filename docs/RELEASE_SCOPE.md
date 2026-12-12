@@ -106,6 +106,10 @@ Der Release umfasst verbindlich:
     reguläre Sensoren mit optionaler Push-Bestätigung und JSON-Protokoll.
     Die Eskalationssimulation zeigt den Zeitplan und Ausschlussgründe für
     einen einzelnen Alarm, ohne Aktionen oder Benachrichtigungen auszulösen.
+43. Lesende Prüfungen der gespeicherten Konfiguration im Instanzformular.
+    Administratoren können Störungseingänge mit den Rohwerten prüfen,
+    Sensorregeln mit einem Testwert auswerten, die nächsten Schalttermine
+    ansehen und einen Prüfbericht ohne Rohwerte oder Zugangsdaten exportieren.
 
 Eine Funktion gilt nur dann als Bestandteil des freigegebenen Releases, wenn
 ihre zugehörigen automatisierten Prüfungen und Praxisfälle der

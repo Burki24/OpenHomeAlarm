@@ -718,14 +718,27 @@ assertAlarmAction(
     ],
     'Jointly started areas must execute one start action and one first countdown step, not one pair per area.'
 );
+$beforeApply = json_decode($partitionCountdown->TestAttributes()['PartitionCountdownActionRuntime'], true, 512, JSON_THROW_ON_ERROR);
 $partitionCountdown->ApplyChanges();
-assertAlarmAction(count($testActions) === 2, 'ApplyChanges must not repeat active area countdown actions.');
 $partitionCountdownRuntime = json_decode(
     (string) ($partitionCountdown->TestAttributes()['PartitionCountdownActionRuntime'] ?? '[]'),
     true,
     512,
     JSON_THROW_ON_ERROR
 );
+// Reapplying can cross a real second. Only a decrease in the persisted
+// remaining time permits a single new tick for the shared countdown.
+$key = array_key_first($beforeApply);
+assertAlarmAction(count($beforeApply) === 1 && array_keys($partitionCountdownRuntime) === [$key], 'Keep the shared countdown across ApplyChanges.');
+$previousRemaining = $beforeApply[$key]['LastRemaining'];
+$currentRemaining = $partitionCountdownRuntime[$key]['LastRemaining'];
+$tickID = '{33333333-3333-3333-3333-333333333333}';
+assertAlarmAction(
+    $currentRemaining <= $previousRemaining
+    && array_column(array_slice($testActions, 2), 'actionID') === ($currentRemaining < $previousRemaining ? [$tickID] : []),
+    'ApplyChanges must not repeat active area countdown actions.'
+);
+$afterApply = count($testActions);
 foreach ($partitionCountdownRuntime as &$countdownRuntime) {
     ++$countdownRuntime['LastRemaining'];
 }
@@ -737,18 +750,17 @@ $partitionCountdown->TestSetAttributeString(
 $lastStepAt = time();
 $partitionCountdown->UpdatePartitionRuntime();
 assertAlarmAction(
-    count($testActions) === 3
-    && $testActions[2]['actionID'] === '{33333333-3333-3333-3333-333333333333}',
+    array_column(array_slice($testActions, $afterApply), 'actionID') === [$tickID],
     'A new positive second of an area countdown must execute the configured countdown action once.'
 );
 $partitionCountdown->DisarmPartitions(['garage', 'shed']);
 // While the first area is disarmed the second can still emit one regular tick
 // if the wall clock crosses a second boundary. Completion must always be last.
-$cancellation = array_column(array_slice($testActions, 3), 'actionID');
+$cancellation = array_column(array_slice($testActions, $afterApply + 1), 'actionID');
 $endActionID = '{33333333-3333-3333-3333-444444444444}';
 assertAlarmAction(
     $cancellation === [$endActionID]
-    || (time() > $lastStepAt && $cancellation === ['{33333333-3333-3333-3333-333333333333}', $endActionID]),
+    || (time() > $lastStepAt && $cancellation === [$tickID, $endActionID]),
     'Cancelling a jointly started area countdown must execute its end action exactly once.'
 );
 $afterCancellation = count($testActions);

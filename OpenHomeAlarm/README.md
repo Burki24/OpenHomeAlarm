@@ -1360,8 +1360,8 @@ Eine vorhandene Zeile kann über das Zahnrad bearbeitet, über **Aktiv** vorübe
 
 Öffnen Sie als Symcon-Administrator in der Verwaltungskonsole das
 Instanzformular und klappen Sie **Funktionstests und Inbetriebnahme** auf.
-Übernehmen Sie vorher Ihre Änderungen. Alle drei Funktionen verwenden die
-gespeicherten Einstellungen.
+Übernehmen Sie vorher Ihre Änderungen. Die Tests verwenden die gespeicherten
+Einstellungen. Für den Einstieg empfiehlt sich die **Konfigurationsprüfung**.
 
 #### Symcon-Push testen
 
@@ -1424,6 +1424,71 @@ Beispielsweise wird eine Sirene bei stiller Alarmierung ausgeschlossen.
 Die Simulation löst weder Alarm noch Schaltbefehle oder Nachrichten aus.
 Für die Prüfung am Gerät verwenden Sie **Signalgeber testen** in der
 gespeicherten Eskalationszeile.
+
+#### Störungseingänge prüfen
+
+Klicken Sie auf **Störungseingänge auslesen**. Die Liste zeigt je Eingang
+den Alarmbereich, den aktuellen Rohwert, die Regel und die gespeicherte
+Vorgabe. Bei der Regel **Störwert** gilt eine Übereinstimmung als Störung,
+bei **Normalwert** jede Abweichung. Steht der Normalwert beispielsweise auf
+`0`, meldet die Prüfung für den aktuellen Wert `2` eine aktive Störung.
+
+Die Liste ist eine Momentaufnahme. Klicken Sie zum Aktualisieren erneut auf
+die Schaltfläche. Deaktivierte, fehlende oder unlesbare Eingänge werden
+gekennzeichnet. Die Prüfung löst keine Störungsaktion aus.
+
+#### Sensor-Auswertung simulieren
+
+Wählen Sie den gespeicherten Sensor im gewünschten Alarmbereich aus.
+Mehrere Zuordnungen derselben Variable erscheinen einzeln in der Auswahl.
+Geben Sie unter **Testwert (Rohwert)** einen Wert ein und klicken Sie auf
+**Testwert auswerten**. Die Rückmeldung zeigt die gespeicherte Regel mit
+Vorgabe und ob der Testwert diese Regel auslösen würde.
+
+- Für Boolean verwenden Sie `true`, `false`, `1` oder `0`.
+- Für Integer verwenden Sie eine ganze Zahl, für Float zum Beispiel `1.5`.
+- Für String geben Sie den Text ohne umschließende Anführungszeichen ein.
+  Auch Leerzeichen zählen.
+
+Die Simulation prüft nur die Auslöseregel. Sie ändert weder den echten
+Variablenwert noch den Alarmzustand. Ob eine Auslösung im laufenden
+Betrieb zu einem Alarm führt, hängt unter anderem vom Scharfmodus ab.
+
+#### Automatische Scharfschaltung prüfen
+
+**Nächste Termine anzeigen** listet ab der nächsten Minute die kommenden
+zehn Termine der aktiven Wochenpläne in Serverzeit auf. Zu jedem Termin
+sehen Sie Wochentag, Datum, Uhrzeit, UTC-Versatz, Scharfmodus und die
+Einstellung zur Überbrückung. Bei der Zeitumstellung überspringt die
+Vorschau ausfallende Uhrzeiten. Doppelte Uhrzeiten sind am UTC-Versatz
+zu unterscheiden.
+
+Die Vorschau lässt die Zeitpläne unverändert. Ob die Anlage zu einem Termin
+scharfgeschaltet werden kann, entscheidet sich erst bei der Ausführung.
+Im Wartungsmodus bleiben die geplanten Termine sichtbar, die automatische
+Scharfschaltung pausiert.
+
+#### Konfigurationsprüfung
+
+Klicken Sie auf **Konfiguration prüfen**. Der Bericht prüft Alarmbereiche,
+aktive Sensor- und Störungszuordnungen, Belegung der Scharfmodi, Eskalations-
+und Rücksetzeinstellungen, Benachrichtigungsziele und Wochenpläne.
+
+- **Fehler** weisen etwa auf eine fehlende Variable, ein ungültiges
+  Push-Ziel oder eine fehlende Rücksetzung eines Signalgebers hin.
+- **Warnungen** betreffen beispielsweise aktive Störungen, Scharfmodi
+  ohne nutzbaren regulären Sensor oder eine Verzögerung, die mindestens
+  so lang ist wie die begrenzte Alarmdauer. Prüfen Sie, ob das beabsichtigt ist.
+- **Hinweise** nennen unter anderem die Anzahl der geprüften Zuordnungen
+  und zeigen deaktivierte Versandwege.
+
+**Prüfbericht als JSON herunterladen** führt die Prüfung erneut aus.
+Der Bericht kann daher von einer älteren Anzeige abweichen. Er enthält
+Namen und Befunde. Prüfen Sie diese vor der Weitergabe. Rohwerte,
+Aktionsparameter und Zugangsdaten sind vom Export ausgeschlossen.
+Die Prüfung schaltet keine Geräte und versendet keine Nachrichten.
+Für die tatsächliche Funktion von Signalgebern und die Zustellung von
+Nachrichten verwenden Sie die jeweiligen Funktionstests.
 
 ### Benachrichtigungen
 
@@ -1884,6 +1949,7 @@ Standardwirkung gewünscht ist.
 | `OHA_RestoreConfigurationBackup($InstanzID, $JSON)` | `bool` | Stellt ein validiertes Backup nur bei vollständig unscharfen Alarmbereichen wieder her. Fehler führen zur Rückkehr auf die vorherige Konfiguration. |
 | `OHA_TestPushover($InstanzID)` | `bool` | Sendet über die direkten Pushover-Zugangsdaten eine normale Testnachricht ohne Notfall-Wiederholung. |
 | `OHA_ExportWalkTest($InstanzID)` | `string` | Gibt für Administratoren den laufenden oder letzten Geh-Test als JSON mit Unix-Zeitstempeln zurück. Der Wert 0 steht für einen noch fehlenden Zeitpunkt. Ohne Test liegt kein Export vor. |
+| `OHA_ExportConfigurationCheck($InstanzID)` | `string` | Prüft für Administratoren die gespeicherte Konfiguration erneut. Das JSON enthält den Unix-Zeitstempel `GeneratedAt`, die Anzahlen `Errors` und `Warnings` sowie die Liste `Checks` mit Bewertung `Level`, Prüfbereich `Section` und Befund `Detail`. |
 | `OHA_ProcessWalkTest($InstanzID)` | `void` | Interner Timer für Fristablauf und optionale Testbestätigungen. Ein manueller Aufruf ist für die Bedienung nicht erforderlich. |
 | `OHA_DeleteRetainedPartitionStatusVariables($InstanzID, $BereichID)` | `bool` | Löscht die vier neutralisierten Statusvariablen eines bereits entfernten Bereichs dauerhaft. Die Funktion verweigert konfigurierte Bereiche und wird normalerweise ausschließlich über die bestätigte Bereinigungsaktion im Instanzformular verwendet. |
 

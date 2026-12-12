@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Burki24\OpenHomeAlarm;
 
+use DateTimeImmutable;
+use DateTimeZone;
 use JsonException;
 use UnexpectedValueException;
 
@@ -97,6 +99,45 @@ final class AlarmArmingSchedule
                 && $schedule[$dayField] === true
                 && $schedule['Time'] === $time
         ));
+    }
+
+    /** Return the next ten local calendar occurrences, without consuming execution markers. */
+    public static function upcoming(array $schedules, DateTimeImmutable $now): array
+    {
+        $enabled = array_filter($schedules, static fn (array $schedule): bool => $schedule['Enabled']);
+        if ($enabled === []) {
+            return [];
+        }
+
+        $utc = new DateTimeZone('UTC');
+        $day = $now->setTime(0, 0);
+        $result = [];
+        // Twelve weeks cover ten weekly occurrences even if a local minute is skipped.
+        for ($i = 0; $i < 84 && count($result) < 10; ++$i) {
+            $tomorrow = $day->modify('+1 day');
+            $offsets = array_unique([$day->getOffset(), $tomorrow->getOffset()]);
+            $field = self::DAY_FIELDS[(int) $day->format('N')];
+            $today = [];
+            foreach ($enabled as $schedule) {
+                if (!$schedule[$field]) {
+                    continue;
+                }
+                $minute = $day->format('Y-m-d') . ' ' . $schedule['Time'];
+                $wallTime = new DateTimeImmutable($minute, $utc);
+                // Round-trip both offsets on clock changes. A local minute may occur zero or twice.
+                foreach ($offsets as $offset) {
+                    $at = $day->setTimestamp($wallTime->getTimestamp() - $offset);
+                    if ($at > $now && $at->format('Y-m-d H:i') === $minute) {
+                        $today[] = ['At' => $at, 'Weekday' => $field] + $schedule;
+                    }
+                }
+            }
+            usort($today, static fn (array $a, array $b): int => $a['At'] <=> $b['At']);
+            array_push($result, ...$today);
+            $day = $tomorrow;
+        }
+
+        return array_slice($result, 0, 10);
     }
 
     /** @param array<string, bool|string> $schedule */

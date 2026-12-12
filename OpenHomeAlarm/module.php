@@ -32,6 +32,7 @@ use Burki24\OpenHomeAlarm\AlarmWalkTest;
 use Burki24\SymconModuleHelper\VariableSearchHelper;
 
 require_once __DIR__ . '/../libs/AlarmCodeProtection.php';
+require_once __DIR__ . '/../libs/AlarmCommissioningChecks.php';
 require_once __DIR__ . '/../libs/AlarmArmingSchedule.php';
 require_once __DIR__ . '/../libs/AlarmConfigurationNormalizer.php';
 require_once __DIR__ . '/../libs/AlarmConfigurationBackup.php';
@@ -73,6 +74,7 @@ require_once __DIR__ . '/../libs/helper/VisualizationThemeConfigurationHelper.ph
  */
 class OpenHomeAlarm extends IPSModuleStrict
 {
+    use \Burki24\OpenHomeAlarm\AlarmCommissioningChecks;
     use \Burki24\SymconModuleHelper\ConfigurationFormHelper;
     use \Burki24\SymconModuleHelper\DebugHelper;
     use \Burki24\SymconModuleHelper\IPSViewHTMLPageHelper;
@@ -1185,6 +1187,13 @@ class OpenHomeAlarm extends IPSModuleStrict
                     throw new RuntimeException($this->Translate('Only a Symcon administrator can change maintenance mode from the instance form.'));
                 }
                 $this->SetMaintenancePaused($Value);
+
+                return;
+            }
+            if (in_array($Ident, ['InspectFaultInputs', 'SimulateSensorInput', 'PreviewAutomaticArming', 'CheckAlarmConfiguration'], true)) {
+                $this->RequireCommissioningAdmin();
+                $this->RunCommissioningCheck($Ident, $Value);
+                $this->AlarmDebug(__FUNCTION__, __LINE__, 'AKTION', 'Lesende Prüfung im Instanzformular abgeschlossen.', ['Prüfung' => $Ident]);
 
                 return;
             }
@@ -5486,6 +5495,18 @@ class OpenHomeAlarm extends IPSModuleStrict
         return true;
     }
 
+    /** Generates a fresh read-only report without credentials, input values or action payloads. */
+    public function ExportConfigurationCheck(): string
+    {
+        $this->RequireCommissioningAdmin();
+        $report = $this->BuildConfigurationCheck();
+        $this->AlarmDebug(__FUNCTION__, __LINE__, 'AKTION', 'Konfigurationsprüfung für JSON-Export abgeschlossen.', [
+            'Fehler' => $report['Errors'], 'Warnungen' => $report['Warnings']
+        ]);
+
+        return json_encode($report, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT | JSON_INVALID_UTF8_SUBSTITUTE);
+    }
+
     /** Returns the current or most recently completed walk test without variable IDs or raw values. */
     public function ExportWalkTest(): string
     {
@@ -6101,6 +6122,9 @@ class OpenHomeAlarm extends IPSModuleStrict
                     $name = $item['name'] ?? '';
                     if ($name === 'WalkTestArea' || $name === 'SimulationArea') {
                         $item['options'] = $options;
+                    }
+                    if ($name === 'ProbeSensor') {
+                        $item['options'] = $this->SensorProbeOptions();
                     }
                     if (isset($fields[$name])) {
                         $item = array_replace($item, $fields[$name]);
@@ -10504,7 +10528,11 @@ HTML;
     private function ConfigurationErrorMessage(string $kind, UnexpectedValueException $exception): string
     {
         $detail = match ($exception->getMessage()) {
-            'A fault input variable can only be configured once.' => $this->Translate(
+            'Fault input partition references an unknown partition.',
+            'Sensor partition references an unknown partition.' => $this->Translate('An assigned area no longer exists. Select an existing area.'),
+            'Fault input partition must reference an enabled partition.',
+            'Sensor partition must reference an enabled partition.' => $this->Translate('An assigned area is disabled. Enable it or select another area.'),
+            'A fault input variable can only be configured once.'   => $this->Translate(
                 'The same variable is assigned to more than one fault input. Remove the duplicate row in Fault inputs and apply the configuration again.'
             ),
             'An identical sensor configuration can only be configured once.' => $this->Translate(

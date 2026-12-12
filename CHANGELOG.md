@@ -63,6 +63,12 @@
 
 ## Neu
 
+- Störungseingänge lassen sich mit aktuellem Rohwert, Vorgabe und Ergebnis
+  prüfen. Sensorregeln können mit einem Testwert simuliert werden.
+- Die Vorschau der automatischen Scharfschaltung zeigt die nächsten zehn
+  Termine mit Wochentag, Uhrzeit und Scharfmodus in Serverzeit.
+- Die Konfigurationsprüfung liefert Fehler, Warnungen und Hinweise im
+  Instanzformular sowie als JSON über `OHA_ExportConfigurationCheck()`.
 - Unter **Funktionstests und Inbetriebnahme** lässt sich eine gekennzeichnete
   Testnachricht über Symcon an die gewählte Kachelvisualisierung senden.
 - Der zeitlich begrenzte Sensor-Geh-Test zeigt Auslösung und Rückkehr in

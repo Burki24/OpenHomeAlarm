@@ -90,6 +90,14 @@ Eine Quittierung des Alarmgedächtnisses über den Hauptbereich `main` löscht d
 ## Funktionstests in der Verwaltungskonsole
 
 Start, Stopp, Export und Simulation erfordern Administratorrechte.
+Die Prüfung der Störungseingänge und die Simulation einer Sensorregel
+zeigen Rohwerte ausschließlich im Instanzformular. Diese Prüfungen, die
+Terminvorschau und die Konfigurationsprüfung verändern weder Eingänge
+noch Alarmzustände oder Schalttermine. Der Konfigurationsbericht wird
+bei jedem Abruf neu erstellt. Er enthält keine Rohwerte, Aktionsparameter
+oder Zugangsdaten. Die Namen der Bereiche, Eingänge und Aktionen können
+Rückschlüsse auf die Installation erlauben.
+
 Die Eskalationssimulation berechnet einen separaten Zeitplan und erhält
 keinen Zugriff auf die Aktionsausführung. Der Geh-Test beobachtet die
 bestehenden Sensormeldungen. Die Alarmverarbeitung hat Vorrang. Eingänge

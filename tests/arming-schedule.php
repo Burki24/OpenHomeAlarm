@@ -13,6 +13,32 @@ function assertArmingSchedule(bool $condition, string $message): void
     }
 }
 
+$calendar = AlarmArmingSchedule::schedules(json_encode([
+    ['Name' => 'Weekday', 'Monday' => true, 'Time' => '07:15', 'Mode' => 'away'],
+    ['Name' => 'Night', 'Sunday' => true, 'Time' => '22:30', 'Mode' => 'night'],
+    ['Name' => 'Off', 'Enabled' => false, 'Sunday' => true, 'Time' => '21:00'],
+    ['Name' => 'Second', 'Monday' => true, 'Time' => '07:15', 'Mode' => 'home']
+], JSON_THROW_ON_ERROR));
+$zone = new DateTimeZone('Europe/Berlin');
+$next = AlarmArmingSchedule::upcoming($calendar, new DateTimeImmutable('2026-12-13 22:30:15', $zone));
+assertArmingSchedule(
+    count($next) === 10 && array_slice(array_column($next, 'Name'), 0, 3) === ['Weekday', 'Second', 'Night'],
+    'Preview must skip the current minute and disabled plans, cross week boundaries and preserve ties.'
+);
+assertArmingSchedule(
+    $next[0]['At']->format('Y-m-d H:i') === '2026-12-14 07:15' && $next[2]['At']->format('Y-m-d H:i') === '2026-12-20 22:30',
+    'Preview uses local scheduled times.'
+);
+$dst = AlarmArmingSchedule::schedules('[{"Sunday":true,"Time":"02:30"}]');
+$spring = AlarmArmingSchedule::upcoming($dst, new DateTimeImmutable('2026-03-29 01:59', $zone));
+assertArmingSchedule($spring[0]['At']->format('Y-m-d H:i') === '2026-04-05 02:30', 'Never invent a trigger in the missing spring hour.');
+$autumn = AlarmArmingSchedule::upcoming($dst, new DateTimeImmutable('2026-10-25 01:59', $zone));
+assertArmingSchedule(
+    $autumn[0]['At']->format('H:i P') === '02:30 +02:00' && $autumn[1]['At']->format('H:i P') === '02:30 +01:00',
+    'The repeated autumn hour must retain both actual calendar times.'
+);
+assertArmingSchedule(AlarmArmingSchedule::upcoming([], new DateTimeImmutable()) === [], 'No schedules means no dates.');
+
 $schedules = AlarmArmingSchedule::schedules(json_encode([
     [
         'Enabled' => true, 'Name' => ' Workday away ',
