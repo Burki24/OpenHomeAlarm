@@ -4,6 +4,9 @@
 
 ## Korrigiert
 
+- Gespeicherte Signalgeber lassen sich auch bei deaktivierter Eskalationszeile
+  ohne Auslösekategorie testen. Fehlt eine passende Aktion oder Rücksetzung,
+  zeigt der Dialog einen Korrekturhinweis. Die Zeile bleibt deaktiviert.
 - Die Sensorzähler im Diagnosekopf von Kachel und IPSView sind auf Tablets
   platzsparend als Symbol mit Zahl dargestellt. Rot hebt ausgelöste Sensoren
   hervor. Grau kennzeichnet deaktivierte Sensoren.

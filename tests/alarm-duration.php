@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use Burki24\OpenHomeAlarm\AlarmEscalationPlan;
+
 require_once __DIR__ . '/symcon-runtime.php';
 
 const VARIABLE_PRESENTATION_VALUE_PRESENTATION = '{3319437D-7CDE-699D-750A-3C6A3841FA75}';
@@ -91,6 +93,7 @@ function IPS_RunAction(string $actionID, array $parameters): bool
 
 class IPSModuleStrict
 {
+    public string $signalTestCaption = '';
     /** @var array<string,mixed> */
     private array $properties = [];
 
@@ -337,6 +340,10 @@ class IPSModuleStrict
 
     protected function UpdateFormField(string $field, string $parameter, mixed $value): bool
     {
+        if ($field === 'SignalGeneratorTestResult' && $parameter === 'caption') {
+            $this->signalTestCaption = $value;
+        }
+
         return true;
     }
 
@@ -714,23 +721,83 @@ assertAlarmDuration(
     'The test must use the custom reset saved at start even when the configuration later changes.'
 );
 
+// A manual test must also work before the saved output is put into service.
+$noCategories = ['ApplyHome' => false, 'ApplyAway' => false, 'ApplyNight' => false, 'ApplyAlwaysActive' => false];
+$inactive = ['Enabled' => false] + $noCategories;
+$bench = new OpenHomeAlarm();
+$bench->Create();
+$customSelection = json_encode([$encodedOn, 2, $encodedCustomReset], JSON_THROW_ON_ERROR);
 foreach ([
-    [false, 0, $selection, 'administrators only'],
-    [true, 2, $selection, 'armed system'],
-    [true, 0, json_encode([$encodedOff, 1, ''], JSON_THROW_ON_ERROR), 'unsaved action']
+    [['Enabled' => false] + $testRow, $selection, $switchOff],
+    [$inactive + $testRow, $selection, $switchOff],
+    [['Enabled' => false, 'Actions' => [$inactive + $testRow]], $selection, $switchOff],
+    [$inactive + $customRow, $customSelection, $customSwitchOff]
+] as [$row, $candidate, $expectedReset]) {
+    $bench->TestSetPropertyString('AlarmEscalationSteps', json_encode([$row], JSON_THROW_ON_ERROR));
+    $bench->ApplyChanges();
+    $testActions = [];
+    $bench->RequestAction('StartSignalGeneratorTest', $candidate);
+    assertAlarmDuration(
+        $testActions === [$switchOn] && $bench->TestTimers()['SignalGeneratorTest']['interval'] === 5000
+        && str_contains($bench->signalTestCaption, 'Automatic reset'),
+        'A saved disabled signal generator with a valid reset is independently testable.'
+    );
+    $bench->RequestAction('StartSignalGeneratorTest', $candidate);
+    assertAlarmDuration(
+        str_contains($bench->signalTestCaption, 'already pending') && $testActions === [$switchOn],
+        'A second test must not replace the first reset or repeat the action.'
+    );
+    $bench->RequestAction('StopSignalGeneratorTest', true);
+    $bench->ProcessSignalGeneratorTest();
+    assertAlarmDuration($testActions === [$switchOn, $expectedReset], 'The disabled test must use only its saved reset once.');
+    $plan = AlarmEscalationPlan::steps(json_encode([$row], JSON_THROW_ON_ERROR));
+    assertAlarmDuration(
+        AlarmEscalationPlan::dueSteps($plan, AlarmEscalationPlan::start(1), 2) === [],
+        'A disabled step must stay excluded from normal escalation.'
+    );
+}
+
+$withoutReset = json_encode([$encodedOn, 0, ''], JSON_THROW_ON_ERROR);
+$emptyCustom = json_encode([$encodedOn, 2, ''], JSON_THROW_ON_ERROR);
+foreach ([
+    [$noCategories + $testRow, $selection, 'disable the row'],
+    [$inactive + ['ResetMode' => 0] + $testRow, $withoutReset, 'Select a reset behavior'],
+    [$inactive + ['ResetMode' => 2] + $testRow, $emptyCustom, 'Select the custom reset action'],
+    [$inactive + ['Action' => $encodedCustomReset] + $testRow, json_encode([$encodedCustomReset, 1, ''], JSON_THROW_ON_ERROR), 'Boolean action'],
+    [$inactive + ['SignalGenerator' => false] + $testRow, $selection, 'No matching saved'],
+    [$inactive + $customRow, json_encode([$encodedOn, 2, $encodedOff], JSON_THROW_ON_ERROR), 'No matching saved'],
+    [$inactive + $testRow, 'not JSON', 'No matching saved'],
+    [$inactive + $testRow, json_encode(['{}', 1, ''], JSON_THROW_ON_ERROR), 'No matching saved']
+] as [$row, $candidate, $reason]) {
+    $bench->TestSetPropertyString('AlarmEscalationSteps', json_encode([$row], JSON_THROW_ON_ERROR));
+    $bench->signalTestCaption = '';
+    $testActions = [];
+    $bench->RequestAction('StartSignalGeneratorTest', $candidate);
+    assertAlarmDuration(
+        str_contains($bench->signalTestCaption, $reason) && !str_contains($bench->signalTestCaption, 'parameters')
+        && !$testActions && $bench->TestTimers()['SignalGeneratorTest']['interval'] === 0,
+        'Invalid test must give a specific inline hint and stay idle: ' . $reason
+    );
+}
+
+$bench->TestSetPropertyString('AlarmEscalationSteps', json_encode([$inactive + $customRow], JSON_THROW_ON_ERROR));
+$testActions = [];
+$bench->RequestAction('StartSignalGeneratorTest', $customSelection);
+$bench->MessageSink(0, 0, IPS_KERNELSTARTED, []);
+$bench->ProcessSignalGeneratorTest();
+assertAlarmDuration($testActions === [$switchOn, $customSwitchOff], 'Restart must reset a disabled generator test exactly once.');
+
+foreach ([
+    [false, 0, $selection, 'administrator'],
+    [true, 2, $selection, 'disarmed'],
+    [true, 0, json_encode([$encodedOff, 1, ''], JSON_THROW_ON_ERROR), 'saved signal generator']
 ] as [$administrator, $state, $candidate, $context]) {
     $testIsAdministrator = $administrator;
     $testInstance->TestSetCurrentValue('State', $state);
     $testActions = [];
-    try {
-        $testInstance->RequestAction('StartSignalGeneratorTest', $candidate);
-        assertAlarmDuration(false, 'Signal generator test should have been rejected: ' . $context);
-    } catch (RuntimeException $exception) {
-        assertAlarmDuration(
-            !str_starts_with($exception->getMessage(), 'Signal generator test should have been rejected:'),
-            'Signal generator test must be rejected: ' . $context
-        );
-    }
+    $testInstance->signalTestCaption = '';
+    $testInstance->RequestAction('StartSignalGeneratorTest', $candidate);
+    assertAlarmDuration(str_contains($testInstance->signalTestCaption, $context), 'Explain the rejection in the editor: ' . $context);
     assertAlarmDuration($testActions === [], 'Rejected signal generator test must have no external effect: ' . $context);
 }
 

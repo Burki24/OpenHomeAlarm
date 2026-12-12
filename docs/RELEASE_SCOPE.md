@@ -99,6 +99,9 @@ Der Release umfasst verbindlich:
     atomar; bereichsbezogene Quittierungen bleiben unabhängig,
 41. einen Einzeltest gespeicherter Signalgeber in der Instanzkonfiguration.
     Symcon-Administratoren können den Test bei unscharfer Anlage starten.
+    Eine deaktivierte Zeile ist auch ohne Auslösekategorie testbar, sobald
+    Schaltaktion und Rücksetzung gespeichert sind. Bei unvollständiger
+    Konfiguration steht der Korrekturhinweis direkt im Dialog.
     Fristablauf, manueller Stopp und Wiederanlauf verwenden die gespeicherte
     Rücksetzaktion. Eine echte Eskalation übernimmt die Alarmausgänge.
 42. Funktionstests im Instanzformular für Administratoren. Der Symcon-Push-Test

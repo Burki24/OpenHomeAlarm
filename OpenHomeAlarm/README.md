@@ -1330,7 +1330,14 @@ Da die Zielauswahl Bestandteil der nativen Symcon-Aktion ist, können einzelne G
 7. Nur bei **Eigene Rücksetzaktion verwenden** erscheint das Feld **Eigene Rücksetzaktion**. Wählen Sie dort das gewünschte Ziel und den exakten Rückgabewert, beispielsweise `Auf` für einen zuvor auf `Zu` gefahrenen Rollladen. Bei **Keine Rücksetzung** und **Boolean automatisch umkehren** ist dieses Aktionsfeld nicht vorhanden und muss daher auch nicht ausgefüllt werden.
 8. Kennzeichnen Sie eine Sirene oder einen anderen akustischen Alarmgeber zusätzlich als **Signalgeber**. Ein Signalgeber benötigt zwingend eine automatische Boolean-Rücksetzung oder eine eigene Rücksetzaktion.
 
-Öffnen Sie als Administrator die gespeicherte Eskalationszeile und wählen Sie
+Sie können einen Signalgeber bereits vor der Einbindung in die Alarmierung
+testen. Lassen Sie dazu **Aktiv** ausgeschaltet. Wählen Sie die Aktion,
+setzen Sie den Haken bei **Signalgeber** und legen Sie die Rücksetzung fest.
+Eine deaktivierte Zeile benötigt keine Auslösekategorie. Übernehmen Sie die
+Änderungen in der Instanzkonfiguration. Der Test verwendet nur die gespeicherte
+Aktion mit ihrer zugehörigen Rücksetzung.
+
+Öffnen Sie als Administrator die gespeicherte Eskalationszeile erneut und wählen Sie
 **Signalgeber testen**. Der Test ist bei ausgeschaltetem Wartungsmodus und
 vollständig unscharfer Anlage mit zurückgesetzten Alarmausgängen verfügbar.
 Nach Bestätigung führt Symcon die ausgewählte Aktion aus. Nach fünf Sekunden
@@ -1338,6 +1345,11 @@ folgt die hinterlegte Rücksetzung. Mit **Test stoppen** können Sie diese sofor
 auslösen. Beim Wiederanlauf wird ein unterbrochener Test zurückgesetzt.
 Ein echter Alarm beendet den Test vor seiner Eskalation. Seine Ausgänge werden
 vom regulären Alarmablauf gesteuert.
+
+Die Zeile bleibt nach dem Test deaktiviert, wenn sie zuvor deaktiviert war.
+Wählen Sie für den späteren Alarmbetrieb mindestens eine Auslösekategorie
+und setzen Sie den Haken bei **Aktiv**. Kann der Test nicht starten,
+finden Sie den Grund direkt bei den Testschaltflächen.
 
 Die Testmeldung zeigt, ob Symcon Start oder Rücksetzung angenommen hat. Öffnen
 Sie die Zeile erneut, um das gespeicherte Ergebnis der automatischen
