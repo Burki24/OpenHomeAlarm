@@ -1421,6 +1421,11 @@ html:not(.oha-ipsview) .oha-shell {
     white-space: nowrap;
 }
 
+.oha-history-copy strong.oha-history-armed {
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+
 .oha-operation-copy span,
 .oha-history-copy span {
     overflow: hidden;

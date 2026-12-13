@@ -66,6 +66,9 @@
 
 ## Neu
 
+- Kachel und IPSView zeigen im Systemprotokoll den Scharfmodus an, zum
+  Beispiel **Garage: Anlage scharfgeschaltet (Nacht)**. Das gilt auch für
+  ältere Einträge mit gespeichertem Scharfmodus und für eigene Modusnamen.
 - Störungseingänge lassen sich mit aktuellem Rohwert, Vorgabe und Ergebnis
   prüfen. Sensorregeln können mit einem Testwert simuliert werden.
 - Die Vorschau der automatischen Scharfschaltung zeigt die nächsten zehn

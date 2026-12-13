@@ -1167,6 +1167,13 @@ function ohaRenderEventHistory(state) {
                 ? ohaPartitionName(event.PartitionID, state)
                 : '');
         title.textContent = [scopeName, ohaEventCaption(event.Event)].filter(Boolean).join(': ');
+        if (event.Event === 'armed' && Number.isInteger(event.Mode)) {
+            const mode = ['home', 'away', 'night'].find((name) => state.Modes?.[name]?.Value === event.Mode);
+            if (mode) {
+                title.textContent += ` (${ohaModeCaption(mode)})`;
+                title.className = 'oha-history-armed';
+            }
+        }
         const detail = document.createElement('span');
         detail.textContent = [
             ohaEventSource(event),

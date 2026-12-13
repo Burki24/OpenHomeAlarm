@@ -92,6 +92,8 @@ Der Release umfasst verbindlich:
     Ausgangsverzögerung bereichsbezogen und neustartsicher vorgehalten und
     danach entfernt,
 40. eine auf 200 Einträge begrenzte persistente Sicherheits-Ereignishistorie.
+    Kachel und IPSView zeigen bei „Anlage scharfgeschaltet“ den beim
+    Ereignis gespeicherten Scharfmodus mit seiner konfigurierten Bezeichnung.
     Die Gesamtanlagenansicht fasst gleichartige Ereignisse desselben Zeitpunkts
     und derselben Quelle über mehrere Alarmbereiche zusammen, ohne die
     bereichsgenauen Rohereignisse oder Exporte zu verändern. Eine Quittierung

@@ -8,6 +8,8 @@ const vm = require('node:vm');
 const assets = path.join(__dirname, '../OpenHomeAlarm/visualization');
 const html = fs.readFileSync(path.join(assets, 'index.html'), 'utf8');
 const app = fs.readFileSync(path.join(assets, 'app.js'), 'utf8');
+const german = JSON.parse(fs.readFileSync(path.join(assets, '../locale.json'), 'utf8')).translations.de;
+const modes = {home: {Value: 1}, away: {Value: 2}, night: {Value: 3}};
 
 function createElement() {
     return {
@@ -26,17 +28,31 @@ for (const mode of ['tile', 'ipsview']) {
     const context = vm.createContext({
         document: {getElementById: (id) => elements.get(id), createElement, addEventListener() {}},
         window: {
-            SYMC_VISUALIZATION: {mode, runtime: {}},
+            SYMC_VISUALIZATION: {mode, runtime: {}, translations: {}},
             addEventListener() {},
             matchMedia: () => ({}),
             setTimeout: () => 1
         },
         state: {
             DefaultPartition: 'main',
-            Partitions: {main: {ID: 'main', Name: 'Main'}, garage: {ID: 'garage', Name: 'Garage'}},
+            Partitions: {
+                main: {ID: 'main', Name: 'Main', Modes: modes, Mode: {Name: 'none', Value: 0}},
+                garage: {
+                    ID: 'garage', Name: 'Garage', Modes: modes, Mode: {Name: 'away', Value: 2},
+                    RecentEvents: [
+                        {Event: 'armed', PartitionID: 'garage', Mode: 3},
+                        {Event: 'disarmed', PartitionID: 'garage', Mode: 1},
+                        {Event: 'armed', PartitionID: 'garage', Mode: 1}
+                    ]
+                }
+            },
             RecentEventsSummary: [
-                {Time: Date.UTC(2026, 11, 9, 13, 30, 42) / 1000, Event: 'armed', PartitionID: 'main'},
-                {Time: Date.UTC(2026, 11, 9, 13, 30, 57) / 1000, Event: 'armed', PartitionID: 'main'}
+                {Time: Date.UTC(2026, 11, 9, 13, 30, 42) / 1000, Event: 'armed', PartitionID: 'main',
+                    Mode: 1, PartitionCount: 2, Source: 'Timer', ClientName: 'Tablet'},
+                {Time: Date.UTC(2026, 11, 9, 13, 30, 57) / 1000, Event: 'armed', PartitionID: 'garage', Mode: 2},
+                {Event: 'armed', PartitionID: 'main'},
+                {Event: 'armed', PartitionID: 'main', Mode: 0},
+                {Event: 'armed', PartitionID: 'main', Mode: 99}
             ],
             Diagnostics: {
                 Items: [
@@ -50,7 +66,7 @@ for (const mode of ['tile', 'ipsview']) {
         }
     });
     vm.runInContext(app, context);
-    vm.runInContext('ohaRenderDiagnostics(ohaSelectedState(state)); ohaRenderEventHistory(ohaSelectedState(state));', context);
+    vm.runInContext('ohaState = state; ohaRenderDiagnostics(ohaSelectedState(state)); ohaRenderEventHistory(ohaSelectedState(state));', context);
 
     assert.equal(elements.get('diagnosticsCount').textContent, '1 problem', mode);
     assert.equal(elements.get('diagnosticsTriggeredCount').textContent, '1', mode);
@@ -58,7 +74,13 @@ for (const mode of ['tile', 'ipsview']) {
     assert.equal(elements.get('diagnosticsTriggeredBadge')['aria-label'], 'Triggered sensors: 1', mode);
     assert.equal(elements.get('diagnosticsDisabledBadge')['aria-label'], 'Disabled sensors: 1', mode);
     assert.equal(elements.get('diagnosticsTriggeredBadge').dataset.active, 'true', mode);
+    const titles = () => elements.get('eventHistoryList').children.map((row) => row.children[1].children[0].textContent);
+    assert.deepEqual(titles(), [
+        'Main: System armed (Home)', 'Garage: System armed (Away)',
+        'Main: System armed', 'Main: System armed', 'Main: System armed'
+    ], mode);
     const details = elements.get('eventHistoryList').children.map((row) => row.children[1].children[1].textContent);
+    assert.match(details[0], /Event source: Timer · 2 areas · Operating device: Tablet/, mode);
     assert.match(details[0], /:42\b/, mode);
     assert.match(details[1], /:57\b/, mode);
 
@@ -69,6 +91,15 @@ for (const mode of ['tile', 'ipsview']) {
     assert.equal(elements.get('diagnosticsTriggeredBadge').title, 'Triggered sensors: 0', mode);
     assert.equal(elements.get('diagnosticsDisabledBadge').title, 'Disabled sensors: 0', mode);
     assert.equal(elements.get('diagnosticsTriggeredBadge').dataset.active, 'false', mode);
+
+    Object.assign(context.window.SYMC_VISUALIZATION.translations, german);
+    context.state.ModePresentation = {home: {Label: '  Daheim  ', Visible: false}};
+    vm.runInContext('ohaRenderEventHistory(ohaSelectedState(state));', context);
+    assert.deepEqual(titles(), [
+        'Garage: Anlage scharfgeschaltet (Nacht)',
+        'Garage: Anlage unscharf geschaltet',
+        'Garage: Anlage scharfgeschaltet (Daheim)'
+    ], mode);
 }
 
 console.log('OpenHomeAlarm dashboard diagnostics and event time checks passed.');
