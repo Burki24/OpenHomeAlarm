@@ -236,7 +236,7 @@ Hinweise zum Melden von Schwachstellen und zum Umgang mit dem Unscharfschaltcode
 
 ## Entwicklung
 
-Das Repository verwendet die zentralen Actions aus `Symcon_ModuleCI v1.0.0`.
+Das Repository verwendet `Symcon_ModuleCI/php-tests@v1.0.0` und `Symcon_ModuleCI/style@v1.2.0`.
 Die einheitlichen Status-Checks heißen:
 
 - `tests`

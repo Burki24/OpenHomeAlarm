@@ -35,7 +35,7 @@ Lies zuerst `../SymconDevelopment/AGENTS.md` und die für die Aufgabe relevanten
 ## Qualität und CI
 
 - Der lokale Gesamteinstieg ist `php tests/run.php`. Er umfasst Helper-Integrität, `validate_structure`, Fachlogik, öffentliche Verträge, Visualisierung, Laufzeitkompatibilität, Metadaten und das reproduzierbare Release-Artefakt.
-- Verbindliche CI-Checks sind `tests` und `style` aus `Symcon_ModuleCI` v1.0.0. Sie müssen für den exakten Commit erfolgreich sein.
+- Die verbindlichen CI-Checks verwenden `Symcon_ModuleCI/php-tests@v1.0.0` für `tests` und `Symcon_ModuleCI/style@v1.2.0` für `style`. Sie müssen für den exakten Commit erfolgreich sein.
 - Die maßgebliche Plattformprüfung läuft mit PHP 8.5. Ein lokaler Lauf unter einer älteren PHP-Version ist nur ergänzende Evidenz.
 - Stub- und Strukturtests ersetzen nicht die reale Symcon-Abnahme. Änderungen an Schaltung, Alarmwegen, Visualisierung, Neustart, Update oder Wiederherstellung benötigen zusätzlich die betroffenen Fälle aus `docs/SYMCON_9_ACCEPTANCE.md`.
 - Erzeugte ZIP-Dateien unter `dist/` dienen nur der Reproduzierbarkeitsprüfung und werden nicht als zusätzliches Release-Artefakt eingecheckt oder angehängt.
