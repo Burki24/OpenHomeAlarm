@@ -2356,6 +2356,7 @@ class OpenHomeAlarm extends IPSModuleStrict
                     $this->PublishVisualizationState();
                 }
                 $this->SynchronizeSensorMessages($sensors, $faultInputs);
+                $this->SynchronizeConfigurationReferences($sensors, $faultInputs);
                 return;
             }
 
@@ -2443,6 +2444,7 @@ class OpenHomeAlarm extends IPSModuleStrict
             $sensors = $this->ReadConfiguredSensors();
             $faultInputs = $this->ReadConfiguredFaultInputs();
             $this->SynchronizeSensorMessages($sensors, $faultInputs);
+            $this->SynchronizeConfigurationReferences($sensors, $faultInputs);
             $this->EvaluateSensorAvailability($sensors);
             $this->EvaluateFaultInputs($faultInputs);
             $this->RefreshAutomaticSensorBypasses($sensors);
@@ -7600,7 +7602,7 @@ class OpenHomeAlarm extends IPSModuleStrict
         );
     }
 
-    /** @return list<array{Enabled:bool,Name:string,DelaySeconds:int,Action:string}> */
+    /** @return list<array{Enabled:bool,Name:string,DelaySeconds:int,Actions:list<array<string,mixed>>}> */
     private function ReadConfiguredAlarmEscalationSteps(): array
     {
         return AlarmEscalationPlan::steps(
@@ -9084,6 +9086,7 @@ class OpenHomeAlarm extends IPSModuleStrict
         );
         $this->NormalizeSensorBypasses($sensors);
         $this->SynchronizeSensorMessages($sensors, $faultInputs);
+        $this->SynchronizeConfigurationReferences($sensors, $faultInputs);
         $this->EvaluateSensorAvailability($sensors);
         $this->EvaluateFaultInputs($faultInputs);
         $this->RefreshAutomaticSensorBypasses($sensors);
@@ -9171,6 +9174,7 @@ class OpenHomeAlarm extends IPSModuleStrict
                 if ($this->IsMaintenancePaused()) {
                     if (!$resume) {
                         $this->StopRuntimeForMaintenance();
+                        $this->SynchronizeConfigurationReferences($this->ReadConfiguredSensors(), $this->ReadConfiguredFaultInputs());
                         $this->SetStatus(self::STATUS_MAINTENANCE_PAUSED);
                         $this->PublishVisualizationState();
                         $this->UpdateIPSViewHTML();
@@ -11793,6 +11797,81 @@ HTML;
     }
 
     /**
+     * Saved assignments remain references even when monitoring is disabled.
+     * Only explicit action targets are object IDs, never values or parent context.
+     *
+     * @param list<array<string,mixed>> $sensors
+     * @param list<array<string,mixed>> $faultInputs
+     */
+    private function SynchronizeConfigurationReferences(array $sensors, array $faultInputs): void
+    {
+        if (!method_exists($this, 'GetReferenceList')) {
+            return;
+        }
+
+        try {
+            $ids = [
+                $this->ReadPropertyInteger(self::PROPERTY_PASSAGE_END_SCRIPT),
+                $this->ReadPropertyInteger(self::PROPERTY_PUSH_NOTIFICATION_TILE_ID)
+            ];
+            foreach ([$sensors, $faultInputs] as $inputs) {
+                foreach ($inputs as $input) {
+                    $ids[] = $input['VariableID'];
+                }
+            }
+            foreach ([
+                self::PROPERTY_COUNTDOWN_START_ACTION, self::PROPERTY_COUNTDOWN_ACTION,
+                self::PROPERTY_COUNTDOWN_END_ACTION, self::PROPERTY_FULLY_DISARMED_ACTION,
+                self::PROPERTY_FAULT_ACTION, self::PROPERTY_FAULT_CLEARED_ACTION
+            ] as $property) {
+                foreach ($this->CreateOptionalActionListFormValues($property) as $row) {
+                    $ids[] = $this->ActionTargetID($row['Action']);
+                }
+            }
+            foreach ($this->ReadConfiguredAlarmEscalationSteps() as $step) {
+                foreach ($step['Actions'] as $row) {
+                    $ids[] = $this->ActionTargetID($row['Action']);
+                    $ids[] = $this->ActionTargetID($row['ResetAction']);
+                }
+            }
+
+            $wanted = [];
+            foreach (array_unique($ids) as $id) {
+                if ($id > 0 && $id !== ($this->InstanceID ?? 0) && IPS_ObjectExists($id)) {
+                    $wanted[] = $id;
+                }
+            }
+            $registered = $this->GetReferenceList();
+            foreach (array_diff($wanted, $registered) as $id) {
+                if (!$this->RegisterReference($id)) {
+                    $this->AlarmDebug(__FUNCTION__, __LINE__, 'FEHLER', 'Objektreferenz konnte nicht hinzugefügt werden.', ['Objekt' => $id]);
+                }
+            }
+            foreach (array_diff($registered, $wanted) as $id) {
+                if (!$this->UnregisterReference($id)) {
+                    $this->AlarmDebug(__FUNCTION__, __LINE__, 'FEHLER', 'Objektreferenz konnte nicht entfernt werden.', ['Objekt' => $id]);
+                }
+            }
+        } catch (Throwable $exception) {
+            // A reference search failure must never interrupt monitoring or alarm recovery.
+            $this->AlarmDebug(__FUNCTION__, __LINE__, 'FEHLER', 'Referenzabgleich fehlgeschlagen.', ['Fehlertyp' => $exception::class]);
+        }
+    }
+
+    private function ActionTargetID(string $encodedAction): int
+    {
+        $action = json_decode($encodedAction, true);
+        $target = $action['parameters']['TARGET'] ?? null;
+        if (!is_string($action['actionID'] ?? null) || trim($action['actionID']) === '') {
+            return 0;
+        }
+        if (is_int($target)) {
+            return $target;
+        }
+        return is_string($target) && preg_match('/^[0-9]+$/D', $target) === 1 ? (int) $target : 0;
+    }
+
+    /**
      * Keeps value-update and object-removal subscriptions in sync with the
      * enabled sensor and fault configuration.
      *
@@ -12098,15 +12177,12 @@ HTML;
             $sourceName = $this->FormatUnavailableSensorName($variableID, $sensors);
             $this->SetLastFaultSource($sourceName);
             $this->SetLastFaultTime(date('d.m.Y H:i:s'));
-            $this->AppendEvent(self::EVENT_FAULT_ACTIVATED, $sourceName);
+            $this->AppendInputFaultEvents(self::EVENT_FAULT_ACTIVATED, $variableID, $sensors, unavailableSensor: true);
             $this->RunConfiguredAction(self::PROPERTY_FAULT_ACTION);
         }
 
         foreach ($transitions['RestoredIDs'] as $variableID) {
-            $this->AppendEvent(
-                self::EVENT_FAULT_CLEARED,
-                $this->FormatUnavailableSensorName($variableID, $sensors)
-            );
+            $this->AppendInputFaultEvents(self::EVENT_FAULT_CLEARED, $variableID, $sensors, unavailableSensor: true);
         }
 
         if ($allFaultsCleared) {
@@ -12158,6 +12234,40 @@ HTML;
     }
 
     /**
+     * Fault actions run once per physical source. Only the log is partition-specific.
+     *
+     * @param list<array<string,mixed>> $inputs
+     */
+    private function AppendInputFaultEvents(string $event, int $variableID, array $inputs, bool $unavailableSensor = false): void
+    {
+        $sources = [];
+        foreach ($inputs as $input) {
+            if ($input['VariableID'] !== $variableID || !$input['Enabled']
+                || ($unavailableSensor && !$this->IsSensorMonitored($input))) {
+                continue;
+            }
+            $sources[$input['PartitionID']] ??= $unavailableSensor
+                ? sprintf($this->Translate('Sensor unavailable: %s'), $this->ResolveSensorDisplayName($input))
+                : $this->ResolveFaultDisplayName($input);
+        }
+
+        if ($sources === []) {
+            // Removing an input can clear a fault without a remaining area assignment.
+            $source = $unavailableSensor
+                ? $this->FormatUnavailableSensorName($variableID, $inputs)
+                : $this->ResolveFaultNameByVariableID($variableID, $inputs);
+            $this->AppendEvent($event, $source, partitionID: '');
+            return;
+        }
+
+        $runtime = $this->ReadPartitionRuntime();
+        foreach ($sources as $partitionID => $source) {
+            $area = $runtime[$partitionID];
+            $this->AppendEvent($event, $source, $area['Mode'], $area['State'], $partitionID);
+        }
+    }
+
+    /**
      * Re-evaluates all configured 24/7 fault and tamper inputs.
      *
      * A missing or unreadable configured variable is treated as an active system
@@ -12197,7 +12307,7 @@ HTML;
             $sourceName = $this->ResolveFaultDisplayName($faultInput);
             $this->SetLastFaultSource($sourceName);
             $this->SetLastFaultTime(date('d.m.Y H:i:s'));
-            $this->AppendEvent(self::EVENT_FAULT_ACTIVATED, $sourceName);
+            $this->AppendInputFaultEvents(self::EVENT_FAULT_ACTIVATED, $faultInput['VariableID'], [$faultInput]);
             $this->RunConfiguredAction(self::PROPERTY_FAULT_ACTION);
 
             if ($triggerState === true && $faultInput['TriggerAlarm']) {
@@ -12241,8 +12351,7 @@ HTML;
         }
 
         foreach ($transitions['ClearedIDs'] as $variableID) {
-            $sourceName = $this->ResolveFaultNameByVariableID($variableID, $faultInputs);
-            $this->AppendEvent(self::EVENT_FAULT_CLEARED, $sourceName);
+            $this->AppendInputFaultEvents(self::EVENT_FAULT_CLEARED, $variableID, $faultInputs);
         }
 
         if ($allFaultsCleared) {

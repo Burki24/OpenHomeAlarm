@@ -166,6 +166,27 @@ Bereichs-IDs sind installationsabhängig.
 vollständig unscharfer Anlage übernommen. Laufende Sicherheitszustände können
 dadurch nicht unbemerkt durch eine neue Konfiguration verändert werden.
 
+### Verwendete Objekte vor dem Löschen prüfen
+
+Öffnen Sie im Symcon-Objektbaum das Kontextmenü des Objekts und wählen Sie
+**Referenzen**. Nach dem Übernehmen der Konfiguration erscheint die
+OpenHomeAlarm-Instanz bei folgenden Zuordnungen in der Referenzsuche.
+
+- Sensoren und Auslöser, Manipulations- und Störungseingänge
+- Skript am Ende der Durchgangsfrist und Kachelvisualisierung für Symcon-Push
+- Explizite Ziele der Countdown-, Störungs-, Unscharfschalt-, Alarm- und
+  Rücksetzaktionen
+
+Das gilt auch für deaktivierte Zeilen und im Wartungsmodus. Eine mehrfach
+verwendete Variable bleibt referenziert, bis Sie die letzte Zuordnung
+entfernen und die Änderungen übernehmen. Die Suche erfasst direkt
+ausgewählte Ziele. Verweise innerhalb eines Skripts oder Zahlen in
+Aktionswerten wertet OpenHomeAlarm dafür nicht aus.
+
+Die Referenzsuche dient zur Kontrolle vor dem Löschen. Entfernen oder
+ersetzen Sie die Zuordnung zuerst. Fehlt ein überwachter Sensor, meldet
+OpenHomeAlarm weiterhin eine Störung.
+
 ### Wartungsmodus für die gesamte Instanz
 
 Öffnen Sie in der Symcon-Verwaltungskonsole die OpenHomeAlarm-Instanz und
@@ -1624,6 +1645,29 @@ erfolgreicher Scharfschaltung den damaligen Scharfmodus an, zum Beispiel
 oder einem Moduswechsel bleibt der gespeicherte Modus erkennbar. Für bereits
 vorhandene Einträge mit gültigem Modus gilt das ebenfalls. Die Anzeige
 verwendet die aktuell konfigurierte Bezeichnung des jeweiligen Modus.
+
+Bei Alarm, erneutem Alarm und Störungsmeldungen steht die **Quelle** in einer
+eigenen, hervorgehobenen Zeile. Lange Meldernamen werden umgebrochen. Die
+Symbole und die Ereignistexte helfen auch bei ähnlichen Farben.
+
+| Markierung | Beispiele |
+|---|---|
+| Rot, Glocke | Alarm ausgelöst oder erneut ausgelöst |
+| Orange, Warndreieck | Neue Störung oder nicht verfügbarer Sensor |
+| Gelb, Verbotszeichen | Scharfschaltung abgelehnt, Code abgelehnt, Sensor überbrückt |
+| Grün, Haken | Scharfgeschaltet, Störung behoben |
+| Blau, Info | Unscharfgeschaltet, Countdown gestartet, Durchgang freigegeben |
+| Grau, Puls | Alarmaktion ausgeführt, Benachrichtigung versendet |
+
+Die Farbtöne richten sich nach dem verwendeten Design. Die Markierung
+beschreibt das damalige Ereignis. Den aktuellen Zustand sehen Sie im
+Sicherheitsstatus und in der Systemdiagnose.
+
+Neue Störungen und deren Behebung erscheinen im zugeordneten Alarmbereich.
+Fällt ein gemeinsam überwachter Sensor aus, erhält jeder betroffene Bereich
+einen Eintrag. Die Störungsaktion läuft pro Ausfall nur einmal. Die Aktion
+für die Entwarnung läuft weiterhin erst nach Behebung der letzten Störung.
+Bereits gespeicherte Bereichszuordnungen im Protokoll bleiben unverändert.
 
 Die kompakten Statuskarten stehen unmittelbar über dem Systemprotokoll. Bei
 `main` zeigt es bis zu 200 Ereignisse der gesamten Anlage. Ist ein

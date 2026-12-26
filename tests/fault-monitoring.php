@@ -76,8 +76,18 @@ function IPS_RunAction(string $actionID, array $parameters): bool
     return true;
 }
 
+function IPS_ObjectExists(int $objectID): bool
+{
+    return IPS_VariableExists($objectID) || ($objectID >= 9100 && $objectID < 9200);
+}
+
 class IPSModuleStrict
 {
+    public int $referenceWrites = 0;
+    public bool $referenceFailure = false;
+    /** @var array<int,true> */
+    private array $references = [];
+
     /** @var array<string,mixed> */
     private array $properties = [];
 
@@ -97,6 +107,17 @@ class IPSModuleStrict
     private array $currentValues = [];
 
     private int $status = 102;
+
+    public function GetReferenceList(): array
+    {
+        ksort($this->references);
+        return array_keys($this->references);
+    }
+
+    public function TestPause(): void
+    {
+        $this->WriteAttributeInteger('MaintenancePaused', 1);
+    }
 
     public function Create(): void
     {
@@ -148,6 +169,23 @@ class IPSModuleStrict
         ksort($this->messages);
 
         return $this->messages;
+    }
+
+    protected function RegisterReference(int $id): bool
+    {
+        if ($this->referenceFailure) {
+            throw new RuntimeException('Reference registration unavailable.');
+        }
+        ++$this->referenceWrites;
+        $this->references[$id] = true;
+        return true;
+    }
+
+    protected function UnregisterReference(int $id): bool
+    {
+        ++$this->referenceWrites;
+        unset($this->references[$id]);
+        return true;
     }
 
     protected function SetVisualizationType(int $type): bool
@@ -1020,6 +1058,118 @@ $history = json_decode($instance->GetEventHistory(), true, 512, JSON_THROW_ON_ER
 $events = array_column($history, 'Event');
 assertFaultMonitoring(in_array('fault_activated', $events, true), 'Fault activation must be written to event history.');
 assertFaultMonitoring(in_array('fault_cleared', $events, true), 'Fault clearing must be written to event history.');
+
+$testValues[9003] = false;
+$areaFault = new OpenHomeAlarm();
+$areaFault->Create();
+$areaFault->TestSetPropertyString('Partitions', json_encode([
+    ['ID' => 'main', 'Name' => 'House'], ['ID' => 'garage', 'Name' => 'Garage']
+], JSON_THROW_ON_ERROR));
+$areaFault->TestSetPropertyString('FaultInputs', json_encode([
+    faultInput(9003, 'Garage tamper', 0, 'true', false, true) + ['PartitionID' => 'garage']
+], JSON_THROW_ON_ERROR));
+$areaFault->ApplyChanges();
+foreach ([true, false] as $value) {
+    $testValues[9003] = $value;
+    $areaFault->MessageSink(1, 9003, VM_UPDATE, [$value, true, false]);
+}
+$state = json_decode($areaFault->GetControlState(), true, 512, JSON_THROW_ON_ERROR);
+$garageEvents = $state['Partitions']['garage']['RecentEvents'];
+assertFaultMonitoring(
+    array_column($garageEvents, 'Event') === ['fault_cleared', 'alarm', 'fault_activated']
+    && $garageEvents[0]['State'] === $state['Partitions']['garage']['State']['Value']
+    && $state['Partitions']['main']['RecentEvents'] === [],
+    'Tamper, alarm and recovery must refer to the same partition and its actual state.'
+);
+
+$shared = new OpenHomeAlarm();
+$shared->Create();
+$shared->TestSetPropertyString('Partitions', json_encode([
+    ['ID' => 'main', 'Name' => 'House'], ['ID' => 'garage', 'Name' => 'Garage'], ['ID' => 'shed', 'Name' => 'Shed']
+], JSON_THROW_ON_ERROR));
+$shared->TestSetPropertyString('Sensors', json_encode([
+    ['VariableID' => 9003, 'Name' => 'Door', 'ArmAway' => true, 'Partition_garage' => true, 'Partition_shed' => true],
+    ['VariableID' => 9003, 'Name' => 'Night', 'ArmNight' => true, 'Partition_garage' => true],
+    ['VariableID' => 9003, 'Name' => 'Unused', 'Enabled' => false, 'Partition_main' => true]
+], JSON_THROW_ON_ERROR));
+$shared->TestSetPropertyString('FaultAction', $faultAction);
+$shared->TestSetPropertyString('FaultClearedAction', $faultClearedAction);
+$shared->referenceFailure = true;
+$shared->ApplyChanges();
+assertFaultMonitoring(
+    $shared->GetReferenceList() === [] && $shared->TestMessages()[9003] === [VM_UPDATE, OM_UNREGISTER],
+    'A reference registration failure must not block live monitoring.'
+);
+$shared->referenceFailure = false;
+$shared->CheckSensorIntegrity();
+assertFaultMonitoring($shared->GetReferenceList() === [9003], 'A failed registration must be retried.');
+$testActions = [];
+$removed = $testVariables[9003];
+unset($testVariables[9003]);
+$shared->MessageSink(2, 9003, OM_UNREGISTER, []);
+assertFaultMonitoring($shared->GetReferenceList() === [], 'Unavailable objects must be dropped from the reference list.');
+$testVariables[9003] = $removed;
+$shared->CheckSensorIntegrity();
+$sharedState = json_decode($shared->GetControlState(), true, 512, JSON_THROW_ON_ERROR);
+foreach (['garage', 'shed'] as $area) {
+    assertFaultMonitoring(
+        array_column($sharedState['Partitions'][$area]['RecentEvents'], 'Event') === ['fault_cleared', 'fault_activated'],
+        'Each affected partition must receive one loss and one recovery per sensor.'
+    );
+}
+assertFaultMonitoring(
+    $sharedState['Partitions']['main']['RecentEvents'] === [] && count($testActions) === 2
+    && $shared->GetReferenceList() === [9003],
+    'Shared sensors must recover their reference and run fault actions once per transition.'
+);
+
+// All configured uses count, even when monitoring is paused or a row is disabled.
+$referenceTest = new OpenHomeAlarm();
+$referenceTest->Create();
+$referenceTest->TestSetPropertyString('Sensors', json_encode([
+    ['Enabled' => false, 'VariableID' => 9001, 'Name' => 'Contact'],
+    ['Enabled' => false, 'VariableID' => 9003, 'Name' => 'Contact']
+], JSON_THROW_ON_ERROR));
+$referenceTest->TestSetPropertyString('FaultInputs', json_encode([
+    ['Enabled' => false, 'VariableID' => 9001]
+], JSON_THROW_ON_ERROR));
+$referenceTest->TestSetPropertyInteger('PassageEndScript', 9100);
+$referenceTest->TestSetPropertyInteger('PushNotificationTileID', 9101);
+$targetAction = static fn (mixed $id): string => json_encode([
+    'actionID' => 'Test', 'parameters' => ['TARGET' => $id, 'PARENT' => 9198, 'VALUE' => 9199]
+], JSON_THROW_ON_ERROR);
+$referenceTest->TestSetPropertyString('CountdownStartAction', $targetAction('9102'));
+$referenceTest->TestSetPropertyString('CountdownAction', $targetAction('9199 invalid'));
+$referenceTest->TestSetPropertyString('CountdownEndAction', $targetAction(9106));
+$referenceTest->TestSetPropertyString('FullyDisarmedAction', $targetAction(9107));
+$referenceTest->TestSetPropertyString('FaultClearedAction', $targetAction(9108));
+$referenceTest->TestSetPropertyString('FaultAction', json_encode([
+    ['Enabled' => false, 'Action' => $targetAction(9103)], ['Action' => $targetAction(9999)]
+], JSON_THROW_ON_ERROR));
+$referenceTest->TestSetPropertyString('AlarmEscalationSteps', json_encode([
+    ['Enabled' => false, 'Actions' => json_encode([[
+        'Enabled' => false, 'Action' => $targetAction(9104), 'ResetMode' => 2, 'ResetAction' => $targetAction(9105)
+    ]], JSON_THROW_ON_ERROR)]
+], JSON_THROW_ON_ERROR));
+$referenceTest->ApplyChanges();
+$referenceTest->ApplyChanges();
+$referenceTest->MessageSink(0, 0, IPS_KERNELSTARTED, []);
+assertFaultMonitoring(
+    $referenceTest->GetReferenceList() === [9001, 9003, 9100, 9101, 9102, 9103, 9104, 9105, 9106, 9107, 9108]
+    && $referenceTest->referenceWrites === 11 && !isset($referenceTest->TestMessages()[9001]),
+    'Register only existing configured targets once, never action values or parent IDs.'
+);
+$referenceTest->TestPause();
+$referenceTest->TestSetPropertyString('Sensors', '[]');
+$referenceTest->TestSetPropertyString('AlarmEscalationSteps', '[]');
+$referenceTest->ApplyChanges();
+assertFaultMonitoring(
+    $referenceTest->GetReferenceList() === [9001, 9100, 9101, 9102, 9103, 9106, 9107, 9108],
+    'Maintenance must retain references that are still configured, including shared variables.'
+);
+$referenceTest->TestSetPropertyString('FaultInputs', '[]');
+$referenceTest->ApplyChanges();
+assertFaultMonitoring(!in_array(9001, $referenceTest->GetReferenceList(), true), 'Remove the last reference.');
 
 $locale = json_decode(
     (string) file_get_contents(dirname(__DIR__) . '/OpenHomeAlarm/locale.json'),

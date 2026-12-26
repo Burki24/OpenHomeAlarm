@@ -100,6 +100,41 @@ for (const mode of ['tile', 'ipsview']) {
         'Garage: Anlage unscharf geschaltet',
         'Garage: Anlage scharfgeschaltet (Daheim)'
     ], mode);
+
+    const source = 'Rauchmelder <DG> & ' + 'Schlafzimmer'.repeat(12);
+    const cases = [
+        ['alarm', 'alarm'], ['alarm_retriggered', 'alarm'], ['fault_activated', 'fault'],
+        ['fault_cleared', 'success'], ['arm_rejected', 'warning'], ['disarm_code_rejected', 'warning'],
+        ['sensor_auto_bypassed', 'warning'], ['armed', 'success'], ['disarmed', 'info'],
+        ['entry_delay_started', 'info'], ['passage_granted', 'info'], ['alarm_action_executed', 'neutral'],
+        ['alarm_notification_sent', 'neutral'], ['unknown', 'neutral']
+    ];
+    context.state.Partitions.garage.RecentEvents = cases.map(([Event]) => ({
+        Event, PartitionID: 'garage', Source: source, ClientName: 'Tablet', Time: 1700000000
+    }));
+    vm.runInContext('ohaRenderEventHistory(ohaSelectedState(state));', context);
+    const rows = elements.get('eventHistoryList').children;
+    const symbols = new Map();
+    for (const [index, [event, tone]] of cases.entries()) {
+        const [marker, copy] = rows[index].children;
+        assert.equal(rows[index].dataset.tone, tone, mode + ' ' + event);
+        assert.equal(marker['aria-hidden'], 'true', mode);
+        symbols.set(tone, marker.children[0].className);
+        const detail = copy.children.at(-1).textContent;
+        if (['alarm', 'alarm_retriggered', 'fault_activated', 'fault_cleared'].includes(event)) {
+            assert.equal(copy.children[1].className, 'oha-history-source', mode);
+            assert.equal(copy.children[1].textContent, 'Quelle: ' + source, mode);
+            assert.ok(!detail.includes(source), mode);
+        } else {
+            assert.ok(detail.includes(source), mode);
+        }
+        assert.match(detail, /Bediengerät: Tablet . .*:\d\d:\d\d/, mode);
+    }
+    assert.equal(new Set(symbols.values()).size, 6, mode);
+    assert.equal(titles()[0], 'Garage: Alarm ausgelöst', mode);
+    context.state.Partitions.garage.RecentEvents = [{Event: 'alarm', Source: '  '}];
+    vm.runInContext('ohaRenderEventHistory(ohaSelectedState(state));', context);
+    assert.equal(elements.get('eventHistoryList').children[0].children[1].children.length, 2, mode);
 }
 
 console.log('OpenHomeAlarm dashboard diagnostics and event time checks passed.');

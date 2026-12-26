@@ -50,7 +50,12 @@ Unter **Ansicht → Sichtbare Bedienelemente** kann die gemeinsame Kachel- und
 IPSView-Ausgabe bei Bedarf vereinfacht werden. Der zuletzt angezeigte
 Alarmbereich wird lokal auf dem jeweiligen Bediengerät gemerkt.
 
-Das Systemprotokoll hält bis zu 200 Ereignisse vor. In der Gesamtansicht
+Die Referenzsuche im Symcon-Objektbaum zeigt gespeicherte Zuordnungen zu
+OpenHomeAlarm auch bei deaktivierten Eingängen und im Wartungsmodus an.
+
+Das Systemprotokoll hält bis zu 200 Ereignisse vor. Farben und Symbole
+kennzeichnen die Ereignisart. Alarm- und Störungsmeldungen zeigen die
+Quelle in einer eigenen Zeile. In der Gesamtansicht
 `main` werden dabei gleichartige Ereignisse, die derselbe Vorgang in mehreren
 Alarmbereichen erzeugt, zu einem lesbaren Eintrag zusammengefasst. Die
 bereichsbezogenen Ansichten und Exporte behalten weiterhin jeden einzelnen

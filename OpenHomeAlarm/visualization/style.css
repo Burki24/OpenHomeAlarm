@@ -24,6 +24,7 @@
     --oha-accent: var(--symc-accent);
     --oha-accent-soft: var(--symc-accent-soft);
     --oha-success: var(--symc-success);
+    --oha-info: var(--symc-info);
     --oha-success-soft: var(--symc-success-soft);
     --oha-success-border: color-mix(in srgb, var(--oha-success) 34%, transparent);
     --oha-warning: var(--symc-warning);
@@ -80,6 +81,7 @@ html.oha-ipsview {
     --oha-accent-soft: var(--ipsview-role-accent-soft);
     --oha-accent-contrast: var(--ipsview-role-accent-contrast);
     --oha-success: var(--ipsview-role-positive);
+    --oha-info: var(--ipsview-role-information);
     --oha-success-soft: var(--ipsview-role-positive-soft);
     --oha-success-border: var(--ipsview-role-positive-border);
     --oha-success-contrast: var(--ipsview-role-positive-contrast);
@@ -1413,21 +1415,18 @@ html:not(.oha-ipsview) .oha-shell {
     gap: 2px;
 }
 
-.oha-operation-copy strong,
-.oha-history-copy strong {
+.oha-operation-copy strong {
     overflow: hidden;
     font-size: 0.8rem;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
-.oha-history-copy strong.oha-history-armed {
-    overflow-wrap: anywhere;
-    white-space: normal;
+.oha-history-copy strong {
+    font-size: 0.8rem;
 }
 
-.oha-operation-copy span,
-.oha-history-copy span {
+.oha-operation-copy span {
     overflow: hidden;
     color: var(--oha-muted);
     font-size: 0.7rem;
@@ -1455,14 +1454,56 @@ html:not(.oha-ipsview) .oha-shell {
 
 .oha-history-row {
     grid-template-columns: auto minmax(0, 1fr);
+    --oha-history-color: var(--oha-muted);
+}
+
+.oha-history-row[data-tone="alarm"] {
+    --oha-history-color: var(--oha-danger);
+}
+
+.oha-history-row[data-tone="fault"] {
+    --oha-history-color: color-mix(in srgb, var(--oha-warning) 58%, var(--oha-danger));
+}
+
+.oha-history-row[data-tone="warning"] {
+    --oha-history-color: var(--oha-warning);
+}
+
+.oha-history-row[data-tone="success"] {
+    --oha-history-color: var(--oha-success);
+}
+
+.oha-history-row[data-tone="info"] {
+    --oha-history-color: var(--oha-info);
 }
 
 .oha-history-marker {
-    width: 8px;
-    height: 8px;
+    display: grid;
+    place-items: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    border: 2px solid var(--oha-history-color);
     border-radius: 50%;
-    background: var(--oha-accent);
-    box-shadow: 0 0 0 4px var(--oha-accent-soft);
+    background: color-mix(in srgb, var(--oha-history-color) 20%, transparent);
+    color: var(--oha-panel-text, var(--oha-text));
+    font-size: 0.8rem;
+}
+
+.oha-history-copy {
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+
+.oha-history-source {
+    color: var(--oha-panel-text, var(--oha-text));
+    font-size: 0.9rem;
+    line-height: 1.35;
+}
+
+.oha-history-copy span {
+    color: var(--oha-muted);
+    font-size: 0.7rem;
+    line-height: 1.35;
 }
 
 .oha-disarm-button:hover:not(:disabled) {

@@ -4,6 +4,9 @@
 
 ## Korrigiert
 
+- Störungsbeginn und -ende erscheinen im zugehörigen Alarmbereich. Bei
+  einem gemeinsam überwachten Sensor wird der Ausfall in jedem betroffenen
+  Bereich protokolliert. Die Störungsaktion läuft weiterhin nur einmal.
 - Gespeicherte Signalgeber lassen sich auch bei deaktivierter Eskalationszeile
   ohne Auslösekategorie testen. Fehlt eine passende Aktion oder Rücksetzung,
   zeigt der Dialog einen Korrekturhinweis. Die Zeile bleibt deaktiviert.
@@ -66,6 +69,12 @@
 
 ## Neu
 
+- Die Symcon-Referenzsuche findet gespeicherte Eingänge, Aktions- und
+  Rücksetzziele, das Durchgangsskript und die Push-Visualisierung auch bei
+  deaktivierten Zeilen und im Wartungsmodus.
+- Kachel und IPSView unterscheiden die Ereignisarten im Systemprotokoll durch
+  Farben und Symbole. Die Quelle von Alarmen und Störungen steht in einer
+  eigenen Zeile und bleibt auch bei langen Namen vollständig lesbar.
 - Kachel und IPSView zeigen im Systemprotokoll den Scharfmodus an, zum
   Beispiel **Garage: Anlage scharfgeschaltet (Nacht)**. Das gilt auch für
   ältere Einträge mit gespeichertem Scharfmodus und für eigene Modusnamen.

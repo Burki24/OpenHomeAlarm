@@ -94,6 +94,9 @@ Der Release umfasst verbindlich:
 40. eine auf 200 Einträge begrenzte persistente Sicherheits-Ereignishistorie.
     Kachel und IPSView zeigen bei „Anlage scharfgeschaltet“ den beim
     Ereignis gespeicherten Scharfmodus mit seiner konfigurierten Bezeichnung.
+    Farben und Symbole unterscheiden die Ereignisarten. Bei Alarm und
+    Störung ist der Auslöser hervorgehoben. Beginn und Ende einer Störung
+    erscheinen in den betroffenen Bereichen.
     Die Gesamtanlagenansicht fasst gleichartige Ereignisse desselben Zeitpunkts
     und derselben Quelle über mehrere Alarmbereiche zusammen, ohne die
     bereichsgenauen Rohereignisse oder Exporte zu verändern. Eine Quittierung
@@ -115,6 +118,10 @@ Der Release umfasst verbindlich:
     Administratoren können Störungseingänge mit den Rohwerten prüfen,
     Sensorregeln mit einem Testwert auswerten, die nächsten Schalttermine
     ansehen und einen Prüfbericht ohne Rohwerte oder Zugangsdaten exportieren.
+44. Referenzen in der Symcon-Referenzsuche für konfigurierte Sensoren,
+    Störungseingänge, das Durchgangsskript, das Push-Ziel und explizite
+    Aktionsziele einschließlich Rücksetzungen. Auch deaktivierte Einträge
+    und der Wartungsmodus behalten die Referenzen.
 
 Eine Funktion gilt nur dann als Bestandteil des freigegebenen Releases, wenn
 ihre zugehörigen automatisierten Prüfungen und Praxisfälle der

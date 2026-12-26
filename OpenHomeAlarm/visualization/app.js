@@ -1136,6 +1136,49 @@ function ohaRenderSensorManagement(state) {
     }
 }
 
+const ohaHistoryIcons = {
+    alarm: 'fa-bell',
+    fault: 'fa-triangle-exclamation',
+    warning: 'fa-ban',
+    success: 'fa-check',
+    info: 'fa-circle-info',
+    neutral: 'fa-wave-pulse'
+};
+
+function ohaHistoryTone(event) {
+    switch (event) {
+        case 'alarm':
+        case 'alarm_retriggered':
+            return 'alarm';
+        case 'fault_activated':
+            return 'fault';
+        case 'arm_rejected':
+        case 'automatic_arming_rejected':
+        case 'disarm_code_rejected':
+        case 'disarm_code_locked':
+        case 'sensor_bypassed':
+        case 'sensor_auto_bypassed':
+        case 'maintenance_paused':
+            return 'warning';
+        case 'armed':
+        case 'automatic_arming_succeeded':
+        case 'alarm_rearmed':
+        case 'fault_cleared':
+        case 'maintenance_resumed':
+            return 'success';
+        case 'disarmed':
+        case 'exit_delay_started':
+        case 'entry_delay_started':
+        case 'passage_granted':
+        case 'passage_started':
+        case 'passage_completed':
+        case 'passage_expired':
+            return 'info';
+        default:
+            return 'neutral';
+    }
+}
+
 function ohaRenderEventHistory(state) {
     const panel = document.getElementById('eventHistoryPanel');
     const list = document.getElementById('eventHistoryList');
@@ -1153,10 +1196,15 @@ function ohaRenderEventHistory(state) {
     for (const event of events) {
         const row = document.createElement('div');
         row.className = 'oha-history-row';
+        const tone = ohaHistoryTone(event.Event);
+        row.dataset.tone = tone;
 
         const marker = document.createElement('span');
         marker.className = 'oha-history-marker';
         marker.setAttribute('aria-hidden', 'true');
+        const icon = document.createElement('i');
+        icon.className = `fa-light ${ohaHistoryIcons[tone]}`;
+        marker.append(icon);
 
         const copy = document.createElement('div');
         copy.className = 'oha-history-copy';
@@ -1171,19 +1219,27 @@ function ohaRenderEventHistory(state) {
             const mode = ['home', 'away', 'night'].find((name) => state.Modes?.[name]?.Value === event.Mode);
             if (mode) {
                 title.textContent += ` (${ohaModeCaption(mode)})`;
-                title.className = 'oha-history-armed';
             }
+        }
+        copy.append(title);
+        const source = ohaEventSource(event);
+        const highlightSource = tone === 'alarm' || tone === 'fault' || event.Event === 'fault_cleared';
+        if (highlightSource && source) {
+            const trigger = document.createElement('b');
+            trigger.className = 'oha-history-source';
+            trigger.textContent = source;
+            copy.append(trigger);
         }
         const detail = document.createElement('span');
         detail.textContent = [
-            ohaEventSource(event),
+            highlightSource ? '' : source,
             ohaEventPartitionCount(event),
             ohaEventClientName(event),
             ohaFormatEventTime(event.Time, true)
         ]
             .filter(Boolean)
             .join(' · ');
-        copy.append(title, detail);
+        copy.append(detail);
         row.append(marker, copy);
         list.appendChild(row);
     }
