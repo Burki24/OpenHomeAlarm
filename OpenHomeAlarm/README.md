@@ -562,9 +562,11 @@ Diese vier Variablen werden erst angelegt, nachdem der Zusatzbereich in der
 Instanzkonfiguration übernommen wurde. Sie zeigen dessen unabhängigen Zustand
 und Countdown auch dann korrekt an, wenn `main` unverändert unscharf bleibt.
 Die technischen Variablen-Idents werden stabil aus der Bereichs-ID gebildet.
-Wird nur der sichtbare Bereichsname geändert, bleiben deshalb Objekt-IDs,
-Idents, Skriptverknüpfungen und Visualisierungen erhalten; lediglich die
-sichtbaren Variablennamen werden angepasst.
+Ändern Sie den sichtbaren Bereichsnamen, folgen nur Variablen mit dem
+bisherigen Standardnamen. Aus **Garage – Status** wird zum Beispiel
+**Werkstatt – Status**. Ein selbst vergebener Name wie **Torüberwachung**
+bleibt erhalten. Das gilt auch für eigene Namen der vier Statusvariablen
+der Hauptanlage. Objekt-IDs, Idents und Verknüpfungen bleiben bestehen.
 
 Wird ein Zusatzbereich aus der Konfiguration entfernt, löscht OpenHomeAlarm
 dessen Variablen **nicht automatisch**. Sie bleiben mit den neutralen Werten
@@ -1667,6 +1669,10 @@ Neue Störungen und deren Behebung erscheinen im zugeordneten Alarmbereich.
 Fällt ein gemeinsam überwachter Sensor aus, erhält jeder betroffene Bereich
 einen Eintrag. Die Störungsaktion läuft pro Ausfall nur einmal. Die Aktion
 für die Entwarnung läuft weiterhin erst nach Behebung der letzten Störung.
+Ersetzen Sie eine gelöschte Variable, zeigt die Entwarnung den ursprünglichen
+Melder in den Bereichen, in denen die Störung begonnen hat. Das gilt auch
+für Manipulations- und Störungseingänge. Bei leerem Meldernamen verwendet
+das Modul den zuletzt bekannten Variablennamen, sofern er verfügbar ist.
 Bereits gespeicherte Bereichszuordnungen im Protokoll bleiben unverändert.
 
 Die kompakten Statuskarten stehen unmittelbar über dem Systemprotokoll. Bei

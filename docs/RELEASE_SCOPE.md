@@ -68,8 +68,9 @@ Der Release umfasst verbindlich:
 34. eine je Alarm-Eskalationsaktion wählbare Auslösekategorie für Zuhause,
     Abwesend, Nacht und 24/7; mehrere gleichzeitig aktive Alarmursachen werden
     ohne doppelte Aktionsausführung zusammengeführt,
-35. vier flache Statusvariablen für jeden zusätzlichen Alarmbereich; sichtbare
-    Umbenennungen erhalten Objekt-IDs und Idents, entfernte Bereiche werden
+35. vier flache Statusvariablen für jeden zusätzlichen Alarmbereich. Bei einer
+    Bereichsumbenennung folgen nur noch unveränderte Standardnamen. Eigene
+    Variablennamen, Objekt-IDs und Idents bleiben erhalten. Entfernte Bereiche werden
     neutralisiert und erst nach ausdrücklicher Bestätigung im Instanzformular
     dauerhaft bereinigt,
 36. eine kompakte, lokal aus der veröffentlichten Frist fortgeschriebene
@@ -179,6 +180,12 @@ ihre zugehörigen automatisierten Prüfungen und Praxisfälle der
   gültige Quellen bleiben nur für den zugehörigen verzögerten Schaltvorgang
   erhalten. Blockierende Sensoren bleiben als Ablehnungsgrund sichtbar.
 - Fehlende Sensor- oder Störungsvariablen werden sichtbar und sicherheitsgerichtet behandelt.
+- Bis zur Entwarnung bleiben Quelle und ursprüngliche Bereichs-IDs je
+  Störungsart und Variablen-ID gespeichert. Auch nach einem Austausch
+  erhält jeder betroffene Bereich genau eine Entwarnung. Die bisherigen
+  Listen aktiver IDs bleiben maßgeblich für die Überwachung. Ältere
+  Installationen ergänzen fehlende Angaben aus der zuletzt übernommenen
+  Konfiguration. Bereits geschriebene Ereignisse bleiben unverändert.
 - Administratoren können die gesamte Instanz zu Wartungszwecken pausieren. Dazu
   müssen alle Bereiche unscharf und alle Alarmausgänge zurückgesetzt sein. Die
   Pause bleibt über Konfigurationsänderungen und Neustarts erhalten und stoppt

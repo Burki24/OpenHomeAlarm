@@ -80,6 +80,23 @@ function IPS_GetObject(int $objectID): array
     return ['ParentID' => 0, 'ObjectIsReadOnly' => false];
 }
 
+$testObjectNames = [];
+
+function IPS_GetName(int $id): string
+{
+    global $testObjectNames;
+
+    return $testObjectNames[$id];
+}
+
+function IPS_SetName(int $id, string $name): bool
+{
+    global $testObjectNames;
+    $testObjectNames[$id] = $name;
+
+    return true;
+}
+
 function SetValueString(int $variableID, string $value): bool
 {
     global $testValues;
@@ -114,6 +131,9 @@ class IPSModuleStrict
 
     /** @var array<string,array{Name:string,Type:string,Position:int}> */
     private array $registeredVariables = [];
+
+    /** @var array<string,int> */
+    private array $variableIDs = [];
 
     /** @var list<string> */
     private array $unregisteredVariables = [];
@@ -192,6 +212,22 @@ class IPSModuleStrict
     public function TestUnregisteredVariables(): array
     {
         return $this->unregisteredVariables;
+    }
+
+    public function GetIDForIdent(string $ident): int|false
+    {
+        global $testObjectNames;
+
+        if (!isset($this->registeredVariables[$ident])) {
+            return false;
+        }
+        if (!isset($this->variableIDs[$ident])) {
+            $id = 10000 + count($testObjectNames);
+            $this->variableIDs[$ident] = $id;
+            $testObjectNames[$id] = &$this->registeredVariables[$ident]['Name'];
+        }
+
+        return $this->variableIDs[$ident];
     }
 
     protected function GetBuffer(string $name): string
@@ -325,7 +361,7 @@ class IPSModuleStrict
     protected function RegisterVariableInteger(string $ident, string $name, array $presentation, int $position): bool
     {
         $created = !isset($this->registeredVariables[$ident]);
-        $this->registeredVariables[$ident] = ['Name' => $name, 'Type' => 'integer', 'Position' => $position];
+        $this->registeredVariables[$ident] ??= ['Name' => $name, 'Type' => 'integer', 'Position' => $position];
 
         return $created;
     }
@@ -341,14 +377,14 @@ class IPSModuleStrict
     protected function RegisterVariableString(string $ident, string $name, array $presentation, int $position): bool
     {
         $created = !isset($this->registeredVariables[$ident]);
-        $this->registeredVariables[$ident] = ['Name' => $name, 'Type' => 'string', 'Position' => $position];
+        $this->registeredVariables[$ident] ??= ['Name' => $name, 'Type' => 'string', 'Position' => $position];
 
         return $created;
     }
 
     protected function UnregisterVariable(string $ident): bool
     {
-        unset($this->registeredVariables[$ident], $this->currentValues[$ident]);
+        unset($this->registeredVariables[$ident], $this->currentValues[$ident], $this->variableIDs[$ident]);
         $this->unregisteredVariables[] = $ident;
 
         return true;
@@ -594,6 +630,16 @@ assertControlApi(
     $partitionStatusInstance->DisarmPartition('garage'),
     'The partition status-variable test must disarm the area before changing its configuration.'
 );
+$customNames = [];
+foreach (['Mode', 'State', 'DelayRemaining', 'DelaySource', $garagePrefix . 'State', $garagePrefix . 'DelaySource'] as $ident) {
+    $id = $partitionStatusInstance->GetIDForIdent($ident);
+    $customNames[$ident] = $id;
+    IPS_SetName($id, 'Custom ' . $ident);
+}
+$partitionStatusInstance->ApplyChanges();
+foreach ($customNames as $ident => $id) {
+    assertControlApi(IPS_GetName($id) === 'Custom ' . $ident, 'Applying unchanged settings must preserve custom status names.');
+}
 $partitionStatusInstance->TestSetPropertyString(
     'Partitions',
     '[{"Enabled":true,"ID":"main","Name":"House","Default":true},{"Enabled":true,"ID":"garage","Name":"Workshop","Default":false}]'
@@ -603,6 +649,13 @@ assertControlApi(
     ($partitionStatusInstance->TestRegisteredVariables()[$garagePrefix . 'Mode']['Name'] ?? null) === 'Workshop – Mode',
     'Renaming an area must update the visible variable names while retaining the technical idents.'
 );
+$partitionStatusInstance->ApplyChanges();
+foreach ($customNames as $ident => $id) {
+    assertControlApi(
+        $partitionStatusInstance->GetIDForIdent($ident) === $id && IPS_GetName($id) === 'Custom ' . $ident,
+        'An area rename must preserve the identity and name of each manually renamed variable.'
+    );
+}
 $partitionStatusInstance->TestSetPropertyString(
     'Partitions',
     '[{"Enabled":true,"ID":"main","Name":"House","Default":true}]'
@@ -634,6 +687,10 @@ $partitionStatusInstance->ApplyChanges();
 assertControlApi(
     ($partitionStatusInstance->TestRegisteredVariables()[$garagePrefix . 'Mode']['Name'] ?? null) === 'New garage – Mode',
     'Recreating the same technical area ID before cleanup must reuse and rename the retained variables.'
+);
+assertControlApi(
+    IPS_GetName($customNames[$garagePrefix . 'State']) === 'Custom ' . $garagePrefix . 'State',
+    'Reactivating an area must preserve its custom status names.'
 );
 $configuredCleanupRejected = false;
 try {

@@ -4,6 +4,10 @@
 
 ## Korrigiert
 
+- Eigene Namen der Statusvariablen bleiben beim Übernehmen von Änderungen
+  erhalten. Bei einer Bereichsumbenennung folgen nur die Standardnamen.
+- Nach dem Austausch eines gelöschten Sensors oder Störungseingangs nennt die
+  Entwarnung den ursprünglichen Melder in jedem betroffenen Alarmbereich.
 - Störungsbeginn und -ende erscheinen im zugehörigen Alarmbereich. Bei
   einem gemeinsam überwachten Sensor wird der Ausfall in jedem betroffenen
   Bereich protokolliert. Die Störungsaktion läuft weiterhin nur einmal.

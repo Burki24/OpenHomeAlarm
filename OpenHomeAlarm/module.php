@@ -304,7 +304,10 @@ class OpenHomeAlarm extends IPSModuleStrict
     private const ATTRIBUTE_BYPASSED_SENSOR_IDS = 'BypassedSensorIDs';
     private const ATTRIBUTE_AUTO_BYPASSED_SENSOR_IDS = 'AutoBypassedSensorIDs';
     private const ATTRIBUTE_ACTIVE_FAULT_VARIABLE_IDS = 'ActiveFaultVariableIDs';
+    private const ATTRIBUTE_ACTIVE_FAULT_SOURCES = 'ActiveFaultSources';
     private const ATTRIBUTE_UNAVAILABLE_SENSOR_VARIABLE_IDS = 'UnavailableSensorVariableIDs';
+    private const ATTRIBUTE_UNAVAILABLE_SENSOR_SOURCES = 'UnavailableSensorSources';
+    private const ATTRIBUTE_INPUT_VARIABLE_NAMES = 'InputVariableNames';
     private const ATTRIBUTE_EVENT_HISTORY = 'EventHistory';
     private const ATTRIBUTE_DISARM_FAILED_ATTEMPTS = 'DisarmFailedAttempts';
     private const ATTRIBUTE_DISARM_LOCKOUT_UNTIL = 'DisarmLockoutUntil';
@@ -460,6 +463,9 @@ class OpenHomeAlarm extends IPSModuleStrict
             $this->RegisterPersistentJsonCache(self::ATTRIBUTE_AUTO_BYPASSED_SENSOR_IDS);
             $this->RegisterPersistentJsonCache(self::ATTRIBUTE_ACTIVE_FAULT_VARIABLE_IDS);
             $this->RegisterPersistentJsonCache(self::ATTRIBUTE_UNAVAILABLE_SENSOR_VARIABLE_IDS);
+            $this->RegisterPersistentJsonCache(self::ATTRIBUTE_ACTIVE_FAULT_SOURCES);
+            $this->RegisterPersistentJsonCache(self::ATTRIBUTE_UNAVAILABLE_SENSOR_SOURCES);
+            $this->RegisterPersistentJsonCache(self::ATTRIBUTE_INPUT_VARIABLE_NAMES);
             $this->RegisterPersistentJsonCache(self::ATTRIBUTE_EVENT_HISTORY);
             $this->RegisterAttributeInteger(self::ATTRIBUTE_DISARM_FAILED_ATTEMPTS, 0);
             $this->RegisterAttributeInteger(self::ATTRIBUTE_DISARM_LOCKOUT_UNTIL, 0);
@@ -1002,22 +1008,6 @@ class OpenHomeAlarm extends IPSModuleStrict
                 return;
             }
 
-            $this->UpdateRegisteredVariableName(
-                self::IDENT_MODE,
-                $this->Translate('Main system – Mode')
-            );
-            $this->UpdateRegisteredVariableName(
-                self::IDENT_STATE,
-                $this->Translate('Main system – State')
-            );
-            $this->UpdateRegisteredVariableName(
-                self::IDENT_DELAY_REMAINING,
-                $this->Translate('Main system – Delay remaining')
-            );
-            $this->UpdateRegisteredVariableName(
-                self::IDENT_DELAY_SOURCE,
-                $this->Translate('Main system – Delay source')
-            );
             $this->MaintainPartitionStatusVariables($partitions);
 
             if (!$this->InitializeRuntimeSafely()) {
@@ -7794,6 +7784,7 @@ class OpenHomeAlarm extends IPSModuleStrict
 
             $partitionID = $partition['ID'];
             $configured[$partitionID] = true;
+            $previousName = $registry[$partitionID]['Name'] ?? null;
             $registry[$partitionID] = [
                 'Name'     => $partition['Name'],
                 'Orphaned' => false
@@ -7801,7 +7792,8 @@ class OpenHomeAlarm extends IPSModuleStrict
             $created = $this->RegisterPartitionStatusVariables(
                 $partitionID,
                 $partition['Name'],
-                $position
+                $position,
+                $previousName
             );
             if ($created || !$partition['Enabled']) {
                 $this->SetPartitionStatusVariableValues(
@@ -7852,60 +7844,52 @@ class OpenHomeAlarm extends IPSModuleStrict
         return $registry;
     }
 
-    private function RegisterPartitionStatusVariables(string $partitionID, string $name, int $position): bool
+    private function RegisterPartitionStatusVariables(string $partitionID, string $name, int $position, ?string $previousName): bool
     {
         $idents = $this->PartitionStatusVariableIdents($partitionID);
-        $modeName = sprintf($this->Translate('%s – Mode'), $name);
-        $stateName = sprintf($this->Translate('%s – State'), $name);
-        $remainingName = sprintf($this->Translate('%s – Delay remaining'), $name);
-        $sourceName = sprintf($this->Translate('%s – Delay source'), $name);
+        $formats = [
+            'Mode'           => $this->Translate('%s – Mode'),
+            'State'          => $this->Translate('%s – State'),
+            'DelayRemaining' => $this->Translate('%s – Delay remaining'),
+            'DelaySource'    => $this->Translate('%s – Delay source')
+        ];
+        $names = array_map(static fn (string $format): string => sprintf($format, $name), $formats);
         $created = $this->RegisterVariableInteger(
             $idents['Mode'],
-            $modeName,
+            $names['Mode'],
             $this->CreateModePresentation(),
             $position
         );
         $created = $this->RegisterVariableInteger(
             $idents['State'],
-            $stateName,
+            $names['State'],
             $this->CreateStatePresentation(),
             $position + 1
         ) || $created;
         $created = $this->RegisterVariableInteger(
             $idents['DelayRemaining'],
-            $remainingName,
+            $names['DelayRemaining'],
             $this->IntegerPresentation('s', 0),
             $position + 2
         ) || $created;
         $created = $this->RegisterVariableString(
             $idents['DelaySource'],
-            $sourceName,
+            $names['DelaySource'],
             $this->TextPresentation(),
             $position + 3
         ) || $created;
 
-        $this->UpdateRegisteredVariableName($idents['Mode'], $modeName);
-        $this->UpdateRegisteredVariableName($idents['State'], $stateName);
-        $this->UpdateRegisteredVariableName($idents['DelayRemaining'], $remainingName);
-        $this->UpdateRegisteredVariableName($idents['DelaySource'], $sourceName);
+        // Symcon owns existing labels. Only propagate an explicit area rename to unchanged defaults.
+        if ($previousName !== null && $previousName !== $name && method_exists($this, 'GetIDForIdent')) {
+            foreach ($idents as $key => $ident) {
+                $id = $this->GetIDForIdent($ident);
+                if ($id && IPS_GetName($id) === sprintf($formats[$key], $previousName)) {
+                    IPS_SetName($id, $names[$key]);
+                }
+            }
+        }
 
         return $created;
-    }
-
-    private function UpdateRegisteredVariableName(string $ident, string $name): void
-    {
-        if (!method_exists($this, 'GetIDForIdent') || !function_exists('IPS_SetName')) {
-            return;
-        }
-
-        try {
-            $variableID = $this->GetIDForIdent($ident);
-        } catch (Throwable) {
-            return;
-        }
-        if (is_int($variableID) && $variableID > 0) {
-            IPS_SetName($variableID, $name);
-        }
     }
 
     /** @return array{Mode:string,State:string,DelayRemaining:string,DelaySource:string} */
@@ -11734,14 +11718,16 @@ HTML;
      *     TriggerAlarm: bool
      * }>
      */
-    private function ReadConfiguredFaultInputs(): array
+    private function ReadConfiguredFaultInputs(?array $snapshot = null): array
     {
         $faultInputs = AlarmConfigurationNormalizer::faultInputs(
-            $this->ReadPropertyString(self::PROPERTY_FAULT_INPUTS),
+            $snapshot[self::PROPERTY_FAULT_INPUTS] ?? $this->ReadPropertyString(self::PROPERTY_FAULT_INPUTS),
             self::VALID_FAULT_TYPES,
             self::FAULT_TYPE_TAMPER
         );
-        $partitions = $this->ReadConfiguredPartitions();
+        $partitions = $snapshot === null
+            ? $this->ReadConfiguredPartitions()
+            : AlarmPartitionRegistry::partitions($snapshot[self::PROPERTY_PARTITIONS]);
         foreach ($faultInputs as &$faultInput) {
             $faultInput['PartitionID'] = AlarmPartitionRegistry::assignedPartitionID(
                 $faultInput['PartitionID'],
@@ -11770,14 +11756,16 @@ HTML;
      *     EntryDelay: bool
      * }>
      */
-    private function ReadConfiguredSensors(): array
+    private function ReadConfiguredSensors(?array $snapshot = null): array
     {
         $sensors = AlarmConfigurationNormalizer::sensors(
-            $this->ReadPropertyString(self::PROPERTY_SENSORS),
+            $snapshot[self::PROPERTY_SENSORS] ?? $this->ReadPropertyString(self::PROPERTY_SENSORS),
             self::VALID_SENSOR_TYPES,
             self::SENSOR_TYPE_OPENING
         );
-        $partitions = $this->ReadConfiguredPartitions();
+        $partitions = $snapshot === null
+            ? $this->ReadConfiguredPartitions()
+            : AlarmPartitionRegistry::partitions($snapshot[self::PROPERTY_PARTITIONS]);
         $expanded = [];
         foreach ($sensors as $sensor) {
             $partitionIDs = AlarmPartitionRegistry::assignedPartitionIDs(
@@ -11892,12 +11880,16 @@ HTML;
     private function SynchronizeSensorMessages(array $sensors, array $faultInputs = []): void
     {
         $wantedVariableIDs = [];
+        $unnamed = [];
         foreach ($sensors as $sensor) {
             if (!$sensor['Enabled'] || !$this->IsSensorMonitored($sensor)) {
                 continue;
             }
 
             $variableID = $sensor['VariableID'];
+            if ($variableID > 0 && $sensor['Name'] === '') {
+                $unnamed[$variableID] = true;
+            }
             if ($variableID > 0 && $this->IsExistingVariable($variableID)) {
                 $wantedVariableIDs[$variableID] = true;
             }
@@ -11908,10 +11900,20 @@ HTML;
             }
 
             $variableID = $faultInput['VariableID'];
+            if ($variableID > 0 && $faultInput['Name'] === '') {
+                $unnamed[$variableID] = true;
+            }
             if ($variableID > 0 && $this->IsExistingVariable($variableID)) {
                 $wantedVariableIDs[$variableID] = true;
             }
         }
+
+        // A deleted object can no longer supply its name when OM_UNREGISTER arrives.
+        $names = [];
+        foreach (array_keys($unnamed) as $id) {
+            $names[$id] = $this->ResolveVariableDisplayName($id);
+        }
+        $this->WritePersistentJsonCache(self::ATTRIBUTE_INPUT_VARIABLE_NAMES, $names);
 
         $messageList = $this->GetMessageList();
         foreach ([VM_UPDATE, OM_UNREGISTER] as $messageID) {
@@ -12170,19 +12172,20 @@ HTML;
             return;
         }
 
+        $sources = $this->SynchronizeFaultSources($sensors, $previousUnavailableIDs, $currentUnavailableIDs, true);
         $this->WriteUnavailableSensorVariableIDs($currentUnavailableIDs);
         $allFaultsCleared = $this->UpdateSystemFaultStatus($this->ReadConfiguredFaultInputs(), $sensors);
 
         foreach ($transitions['NewUnavailableIDs'] as $variableID) {
-            $sourceName = $this->FormatUnavailableSensorName($variableID, $sensors);
+            $sourceName = $sources[$variableID][array_key_first($sources[$variableID])];
             $this->SetLastFaultSource($sourceName);
             $this->SetLastFaultTime(date('d.m.Y H:i:s'));
-            $this->AppendInputFaultEvents(self::EVENT_FAULT_ACTIVATED, $variableID, $sensors, unavailableSensor: true);
+            $this->AppendInputFaultEvents(self::EVENT_FAULT_ACTIVATED, $sources[$variableID]);
             $this->RunConfiguredAction(self::PROPERTY_FAULT_ACTION);
         }
 
         foreach ($transitions['RestoredIDs'] as $variableID) {
-            $this->AppendInputFaultEvents(self::EVENT_FAULT_CLEARED, $variableID, $sensors, unavailableSensor: true);
+            $this->AppendInputFaultEvents(self::EVENT_FAULT_CLEARED, $sources[$variableID]);
         }
 
         if ($allFaultsCleared) {
@@ -12234,35 +12237,105 @@ HTML;
     }
 
     /**
-     * Fault actions run once per physical source. Only the log is partition-specific.
+     * Keep each open incident's original labels and areas until its last log entry.
+     * The existing ID lists alone determine transitions, actions and arming readiness.
      *
      * @param list<array<string,mixed>> $inputs
+     * @param list<int> $previousIDs
+     * @param list<int> $activeIDs
+     * @return array<int,array<string,string>> Variable ID => partition ID => event source.
      */
-    private function AppendInputFaultEvents(string $event, int $variableID, array $inputs, bool $unavailableSensor = false): void
+    private function SynchronizeFaultSources(array $inputs, array $previousIDs, array $activeIDs, bool $sensor): array
     {
+        if ($previousIDs === [] && $activeIDs === []) {
+            return [];
+        }
+
+        $attribute = $sensor ? self::ATTRIBUTE_UNAVAILABLE_SENSOR_SOURCES : self::ATTRIBUTE_ACTIVE_FAULT_SOURCES;
+        try {
+            $stored = $this->ReadPersistentJsonCache($attribute);
+        } catch (UnexpectedValueException) {
+            $stored = [];
+        }
+
         $sources = [];
-        foreach ($inputs as $input) {
-            if ($input['VariableID'] !== $variableID || !$input['Enabled']
-                || ($unavailableSensor && !$this->IsSensorMonitored($input))) {
+        foreach ($previousIDs as $id) {
+            if (!is_array($stored[$id] ?? null)) {
                 continue;
             }
-            $sources[$input['PartitionID']] ??= $unavailableSensor
+            foreach ($stored[$id] as $area => $source) {
+                if (is_string($area) && preg_match('/^[a-z][a-z0-9_-]{0,31}$/D', $area) && is_string($source) && $source !== '') {
+                    $sources[$id][$area] = $source;
+                }
+            }
+        }
+
+        // Instances upgraded with active faults have IDs but no saved event labels yet.
+        $missing = array_diff($previousIDs, array_keys($sources));
+        if ($missing !== []) {
+            $sources += $this->CollectFaultSources($this->PreviousFaultAssignments($sensor), $missing, $sensor);
+        }
+        $ids = array_unique(array_merge($previousIDs, $activeIDs));
+        $sources += $this->CollectFaultSources($inputs, array_diff($ids, array_keys($sources)), $sensor);
+        foreach (array_diff($ids, array_keys($sources)) as $id) {
+            // No reliable area remains. Never assign an unrelated event to main.
+            $sources[$id] = ['' => $this->ResolveVariableDisplayName($id)];
+        }
+        $this->WritePersistentJsonCache($attribute, array_intersect_key($sources, array_flip($activeIDs)));
+        return $sources;
+    }
+
+    /** @return list<array<string,mixed>> */
+    private function PreviousFaultAssignments(bool $sensor): array
+    {
+        $raw = $this->ReadAttributeString(self::ATTRIBUTE_APPLIED_SECURITY_CONFIGURATION);
+        if (!str_starts_with($raw, self::SECURITY_CONFIGURATION_SNAPSHOT_PREFIX)) {
+            return [];
+        }
+        $snapshot = json_decode(substr($raw, strlen(self::SECURITY_CONFIGURATION_SNAPSHOT_PREFIX)), true);
+        $property = $sensor ? self::PROPERTY_SENSORS : self::PROPERTY_FAULT_INPUTS;
+        if (!is_string($snapshot[$property] ?? null) || !is_string($snapshot[self::PROPERTY_PARTITIONS] ?? null)) {
+            return [];
+        }
+
+        try {
+            return $sensor ? $this->ReadConfiguredSensors($snapshot) : $this->ReadConfiguredFaultInputs($snapshot);
+        } catch (UnexpectedValueException) {
+            return [];
+        }
+    }
+
+    /**
+     * @param list<array<string,mixed>> $inputs
+     * @param array<int,int> $ids
+     * @return array<int,array<string,string>>
+     */
+    private function CollectFaultSources(array $inputs, array $ids, bool $sensor): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+        $wanted = array_flip($ids);
+        $sources = [];
+        foreach ($inputs as $input) {
+            $id = $input['VariableID'];
+            if (!isset($wanted[$id]) || !$input['Enabled'] || ($sensor && !$this->IsSensorMonitored($input))) {
+                continue;
+            }
+            $sources[$id][$input['PartitionID']] ??= $sensor
                 ? sprintf($this->Translate('Sensor unavailable: %s'), $this->ResolveSensorDisplayName($input))
                 : $this->ResolveFaultDisplayName($input);
         }
+        return $sources;
+    }
 
-        if ($sources === []) {
-            // Removing an input can clear a fault without a remaining area assignment.
-            $source = $unavailableSensor
-                ? $this->FormatUnavailableSensorName($variableID, $inputs)
-                : $this->ResolveFaultNameByVariableID($variableID, $inputs);
-            $this->AppendEvent($event, $source, partitionID: '');
-            return;
-        }
-
+    /** @param array<string,string> $sources */
+    private function AppendInputFaultEvents(string $event, array $sources): void
+    {
         $runtime = $this->ReadPartitionRuntime();
         foreach ($sources as $partitionID => $source) {
-            $area = $runtime[$partitionID];
+            // The original area may have been retired along with the input.
+            $area = $runtime[$partitionID] ?? AlarmPartitionRuntime::initial();
             $this->AppendEvent($event, $source, $area['Mode'], $area['State'], $partitionID);
         }
     }
@@ -12300,6 +12373,7 @@ HTML;
             fn (array $faultInput): ?bool => $this->GetFaultTriggerState($faultInput)
         );
 
+        $sources = $this->SynchronizeFaultSources($faultInputs, $previousActiveIDs, $transitions['ActiveIDs'], false);
         $this->WriteActiveFaultVariableIDs($transitions['ActiveIDs']);
         $allFaultsCleared = $this->UpdateSystemFaultStatus($faultInputs, $this->ReadConfiguredSensors());
 
@@ -12307,7 +12381,7 @@ HTML;
             $sourceName = $this->ResolveFaultDisplayName($faultInput);
             $this->SetLastFaultSource($sourceName);
             $this->SetLastFaultTime(date('d.m.Y H:i:s'));
-            $this->AppendInputFaultEvents(self::EVENT_FAULT_ACTIVATED, $faultInput['VariableID'], [$faultInput]);
+            $this->AppendInputFaultEvents(self::EVENT_FAULT_ACTIVATED, $sources[$faultInput['VariableID']]);
             $this->RunConfiguredAction(self::PROPERTY_FAULT_ACTION);
 
             if ($triggerState === true && $faultInput['TriggerAlarm']) {
@@ -12351,7 +12425,7 @@ HTML;
         }
 
         foreach ($transitions['ClearedIDs'] as $variableID) {
-            $this->AppendInputFaultEvents(self::EVENT_FAULT_CLEARED, $variableID, $faultInputs);
+            $this->AppendInputFaultEvents(self::EVENT_FAULT_CLEARED, $sources[$variableID]);
         }
 
         if ($allFaultsCleared) {
@@ -12678,6 +12752,14 @@ HTML;
             }
         }
 
+        try {
+            $lastName = $this->ReadPersistentJsonCache(self::ATTRIBUTE_INPUT_VARIABLE_NAMES)[$variableID] ?? null;
+            if (is_string($lastName) && $lastName !== '') {
+                return $lastName;
+            }
+        } catch (UnexpectedValueException) {
+            // The name is optional and never affects monitoring.
+        }
         return $this->Translate('Unknown source');
     }
 

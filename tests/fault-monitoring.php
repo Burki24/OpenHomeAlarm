@@ -31,6 +31,11 @@ function IPS_VariableExists(int $variableID): bool
     return array_key_exists($variableID, $testVariables);
 }
 
+function IPS_GetName(int $variableID): string
+{
+    return 'Contact ' . $variableID;
+}
+
 /** @return array<string,mixed> */
 function IPS_GetVariable(int $variableID): array
 {
@@ -151,6 +156,11 @@ class IPSModuleStrict
     public function TestAttributes(): array
     {
         return $this->attributes;
+    }
+
+    public function TestSetAttributeString(string $name, string $value): void
+    {
+        $this->attributes[$name] = $value;
     }
 
     public function TestClearWrittenValues(): void
@@ -1122,6 +1132,78 @@ assertFaultMonitoring(
     && $shared->GetReferenceList() === [9003],
     'Shared sensors must recover their reference and run fault actions once per transition.'
 );
+
+// One physical variable can be assigned both as a shared sensor and as a separate fault input.
+// The original names and areas must survive a permanent replacement, including a kernel start.
+foreach ([false, true] as $legacy) {
+    $replacement = new OpenHomeAlarm();
+    $replacement->Create();
+    $replacement->TestSetPropertyString('Partitions', json_encode([
+        ['ID' => 'main'], ['ID' => 'garage'], ['ID' => 'shed']
+    ], JSON_THROW_ON_ERROR));
+    $replacement->TestSetPropertyString('FaultAction', $faultAction);
+    $replacement->TestSetPropertyString('FaultClearedAction', $faultClearedAction);
+    $assignReplacement = static function (int $id) use ($replacement): void
+    {
+        $replacement->TestSetPropertyString('Sensors', json_encode([
+            ['VariableID' => $id, 'Name' => 'Window', 'Partition_garage' => true, 'Partition_shed' => true]
+        ], JSON_THROW_ON_ERROR));
+        $replacement->TestSetPropertyString('FaultInputs', json_encode([
+            faultInput($id, 'Tamper', 0, 'true', false, false) + ['PartitionID' => 'garage']
+        ], JSON_THROW_ON_ERROR));
+        $replacement->ApplyChanges();
+    };
+    $testValues[9001] = $testValues[9003] = false;
+    $testActions = [];
+    $assignReplacement(9003);
+    unset($testVariables[9003]);
+    $replacement->MessageSink(4, 9003, OM_UNREGISTER, []);
+    $replacement->MessageSink(0, 0, IPS_KERNELSTARTED, []);
+    assertFaultMonitoring(count($testActions) === 2, 'Restarting must not repeat either fault action.');
+    if ($legacy) {
+        $replacement->TestSetAttributeString('ActiveFaultSources', '[]');
+        $replacement->TestSetAttributeString('UnavailableSensorSources', 'invalid');
+    }
+    $assignReplacement(9001);
+    $replacement->ApplyChanges();
+    $replacement->CheckSensorIntegrity();
+    $events = json_decode($replacement->GetEventHistory(), true, 512, JSON_THROW_ON_ERROR);
+    $cleared = [];
+    foreach ($events as $entry) {
+        if ($entry['Event'] === 'fault_cleared') {
+            $cleared[] = [$entry['PartitionID'], $entry['Source']];
+        }
+    }
+    sort($cleared);
+    assertFaultMonitoring(
+        $cleared === [['garage', 'Sensor unavailable: Window'], ['garage', 'Tamper'], ['shed', 'Sensor unavailable: Window']],
+        'Each original assignment must receive exactly one all-clear with its own source after replacement.'
+    );
+    assertFaultMonitoring(
+        count($testActions) === 3 && $replacement->GetReferenceList() === [9001]
+        && $replacement->TestAttributes()['ActiveFaultSources'] === '[]'
+        && $replacement->TestAttributes()['UnavailableSensorSources'] === '[]',
+        'The last recovery runs one action and releases only obsolete references and source metadata.'
+    );
+    $testVariables[9003] = $removed;
+}
+
+// Blank sensor labels resolve to the last known object name, even after OM_UNREGISTER.
+$unnamed = new OpenHomeAlarm();
+$unnamed->Create();
+$unnamed->TestSetPropertyString('Sensors', '[{"VariableID":9003,"Name":""}]');
+$unnamed->ApplyChanges();
+unset($testVariables[9003]);
+$unnamed->MessageSink(5, 9003, OM_UNREGISTER, []);
+$unnamed->TestSetPropertyString('Sensors', '[{"VariableID":9001,"Name":"New contact"}]');
+$unnamed->ApplyChanges();
+$events = json_decode($unnamed->GetEventHistory(), true, 512, JSON_THROW_ON_ERROR);
+assertFaultMonitoring(
+    array_column($events, 'Source') === ['Sensor unavailable: Contact 9003', 'Sensor unavailable: Contact 9003']
+    && $unnamed->TestAttributes()['InputVariableNames'] === '[]',
+    'Removing an unnamed contact must preserve its old name in the log and discard stale name lookups.'
+);
+$testVariables[9003] = $removed;
 
 // All configured uses count, even when monitoring is paused or a row is disabled.
 $referenceTest = new OpenHomeAlarm();

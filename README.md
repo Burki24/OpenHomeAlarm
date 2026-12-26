@@ -205,8 +205,9 @@ if ($garageIsArmed) {
 `entry_delay` oder `alarm`. Die Bereichs-ID `garage` ersetzen Sie durch die ID
 Ihres eigenen Bereichs.
 
-Eine Umbenennung des sichtbaren Bereichsnamens behält die Objekt-IDs und Idents
-dieser vier Variablen bei. Nach dem Entfernen eines Bereichs bleiben seine
+Eine Umbenennung des Bereichs passt nur die bisherigen Standardnamen der vier
+Variablen an. Eigene Variablennamen, Objekt-IDs und Idents bleiben erhalten.
+Nach dem Entfernen eines Bereichs bleiben seine
 neutralisierten Variablen zunächst erhalten und können erst nach ausdrücklicher
 Bestätigung im Instanzformular gelöscht werden. Einzelheiten beschreibt die
 [vollständige Anleitung](OpenHomeAlarm#6-statusvariablen).
