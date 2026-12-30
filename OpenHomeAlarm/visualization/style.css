@@ -21,17 +21,17 @@
     --oha-faint: var(--symc-subtle);
     --oha-icon: var(--symc-muted);
     --oha-line: var(--symc-border);
-    --oha-accent: var(--symc-accent);
-    --oha-accent-soft: var(--symc-accent-soft);
-    --oha-success: var(--symc-success);
-    --oha-info: var(--symc-info);
-    --oha-success-soft: var(--symc-success-soft);
+    --oha-accent: var(--visu-toolkit-violet, var(--symc-accent));
+    --oha-accent-soft: color-mix(in srgb, var(--oha-accent) 18%, transparent);
+    --oha-success: var(--visu-toolkit-ok, var(--symc-success));
+    --oha-info: var(--visu-toolkit-info, var(--symc-info));
+    --oha-success-soft: color-mix(in srgb, var(--oha-success) 18%, transparent);
     --oha-success-border: color-mix(in srgb, var(--oha-success) 34%, transparent);
-    --oha-warning: var(--symc-warning);
-    --oha-warning-soft: var(--symc-warning-soft);
-    --oha-danger: var(--symc-danger);
-    --oha-danger-soft: var(--symc-danger-soft);
-    --oha-danger-contrast: var(--symc-on-danger, #ffffff);
+    --oha-warning: var(--visu-toolkit-warning, var(--symc-warning));
+    --oha-warning-soft: color-mix(in srgb, var(--oha-warning) 18%, transparent);
+    --oha-danger: var(--visu-toolkit-error, var(--symc-danger));
+    --oha-danger-soft: color-mix(in srgb, var(--oha-danger) 18%, transparent);
+    --oha-danger-contrast: var(--oha-toolkit-on-danger, var(--symc-on-danger, #ffffff));
     --oha-control-inactive: var(--symc-surface);
     --oha-popup-background: var(--symc-background);
     --oha-popup-border: var(--symc-border);
@@ -90,7 +90,7 @@ html.oha-ipsview {
     --oha-warning-contrast: var(--symc-on-warning, var(--ipsview-role-warning-contrast));
     --oha-danger: var(--ipsview-role-critical);
     --oha-danger-soft: var(--ipsview-role-critical-soft);
-    --oha-danger-contrast: var(--symc-on-danger, var(--ipsview-role-critical-contrast));
+    --oha-danger-contrast: var(--oha-toolkit-on-danger, var(--symc-on-danger, var(--ipsview-role-critical-contrast)));
     --oha-popup-background: var(--ipsview-role-popup-background);
     --oha-popup-border: var(--ipsview-role-popup-border);
     --oha-popup-shadow: var(--ipsview-role-popup-shadow);
@@ -389,7 +389,7 @@ html:not(.oha-ipsview) .oha-shell {
 .oha-partition-target-toggle[aria-pressed="true"] {
     border-color: var(--oha-accent);
     background: var(--oha-accent);
-    color: var(--oha-accent-contrast, #ffffff);
+    color: var(--oha-toolkit-on-accent, var(--oha-accent-contrast, #ffffff));
 }
 
 .oha-partition-target-toggle:hover {
@@ -397,7 +397,7 @@ html:not(.oha-ipsview) .oha-shell {
 }
 
 .oha-partition-target-toggle:focus-visible {
-    outline: 2px solid var(--oha-focus);
+    outline: 2px solid var(--visu-toolkit-violet, var(--oha-focus));
     outline-offset: 2px;
 }
 
@@ -450,7 +450,7 @@ html:not(.oha-ipsview) .oha-shell {
 }
 
 .oha-partition-badge-fault {
-    color: var(--symc-on-warning, var(--oha-warning-contrast, #151515));
+    color: var(--oha-toolkit-on-warning, var(--symc-on-warning, var(--oha-warning-contrast, #151515)));
     background: var(--oha-warning);
 }
 
@@ -525,9 +525,11 @@ html:not(.oha-ipsview) .oha-shell {
 }
 
 .oha-shell[data-state="disarmed"] .oha-hero {
-    --oha-state-color: var(--oha-accent);
-    --oha-state-soft: var(--oha-accent-soft);
-    --oha-state-gradient: var(--oha-gradient-accent);
+    --oha-disarmed-soft: color-mix(in srgb, var(--visu-toolkit-neutral) 18%, transparent);
+    --oha-disarmed-gradient: linear-gradient(135deg, var(--oha-disarmed-soft), transparent 78%);
+    --oha-state-color: var(--visu-toolkit-neutral, var(--oha-accent));
+    --oha-state-soft: var(--oha-disarmed-soft, var(--oha-accent-soft));
+    --oha-state-gradient: var(--oha-disarmed-gradient, var(--oha-gradient-accent));
 }
 
 .oha-shell[data-state="armed"] .oha-hero {
@@ -987,7 +989,7 @@ html:not(.oha-ipsview) .oha-shell {
 
 .oha-delivery-switch[aria-checked="true"] .oha-delivery-switch-thumb {
     transform: translateX(16px);
-    background: var(--oha-accent-contrast, #ffffff);
+    background: var(--oha-toolkit-on-accent, var(--oha-accent-contrast, #ffffff));
 }
 
 .oha-delivery-switch:focus-visible {
@@ -1082,7 +1084,7 @@ html:not(.oha-ipsview) .oha-shell {
 
 .oha-mode-button[data-active="true"] .oha-mode-icon {
     background: var(--oha-accent);
-    color: var(--oha-accent-contrast, #ffffff);
+    color: var(--oha-toolkit-on-accent, var(--oha-accent-contrast, #ffffff));
 }
 
 .oha-mode-icon {
@@ -1460,7 +1462,7 @@ html:not(.oha-ipsview) .oha-shell {
 
 .oha-history-row {
     grid-template-columns: auto minmax(0, 1fr);
-    --oha-history-color: var(--oha-muted);
+    --oha-history-color: var(--visu-toolkit-event, var(--oha-muted));
 }
 
 .oha-history-row[data-tone="alarm"] {
@@ -1481,6 +1483,10 @@ html:not(.oha-ipsview) .oha-shell {
 
 .oha-history-row[data-tone="info"] {
     --oha-history-color: var(--oha-info);
+}
+
+.oha-history-row[data-event="disarmed"] {
+    --oha-history-color: var(--visu-toolkit-neutral, var(--oha-info));
 }
 
 .oha-history-marker {
@@ -2089,7 +2095,7 @@ html:not(.oha-ipsview) .oha-shell {
     border: var(--oha-border-width) solid var(--oha-accent);
     border-radius: 10px;
     background: var(--oha-accent);
-    color: var(--oha-text-active);
+    color: var(--oha-toolkit-on-accent, var(--oha-text-active));
     cursor: pointer;
     font-weight: 700;
 }
@@ -2455,6 +2461,10 @@ html.oha-ipsview .oha-partition-tab {
     --oha-partition-background: var(--oha-surface-soft);
     --oha-partition-border: var(--oha-panel-border);
     font-size: 0.68rem;
+}
+
+.oha-partition-tab[data-state="disarmed"] .oha-partition-status {
+    color: var(--visu-toolkit-neutral, inherit);
 }
 
 html.oha-ipsview .oha-partition-tab[data-state="armed"] {

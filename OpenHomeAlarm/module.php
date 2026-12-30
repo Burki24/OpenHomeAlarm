@@ -92,6 +92,15 @@ class OpenHomeAlarm extends IPSModuleStrict
 
     protected const VISU_TOOLKIT_ROLES = ['info', 'ok', 'warning', 'error'];
     protected const VISU_TOOLKIT_IPSVIEW_ROLES = ['info', 'ok', 'warning', 'error'];
+    protected const VISU_TOOLKIT_BINDINGS = [
+        'ok'      => ['VisualizationThemeSuccessColor', 'IPSViewStylePositiveColor'],
+        'warning' => ['VisualizationThemeWarningColor', 'IPSViewStyleWarningColor'],
+        'error'   => ['VisualizationThemeDangerColor', 'IPSViewStyleCriticalColor'],
+        'info'    => ['VisualizationThemeInformationColor', 'IPSViewStyleInformationColor'],
+        'violet'  => ['VisualizationThemeAccentColor', 'IPSViewStyleAccentColor'],
+        'neutral' => [],
+        'event'   => []
+    ];
 
     private const CONTROL_API_VERSION = 3;
     private const VISUALIZATION_ACTION_TRANSPORT = 'openhomealarm-visualization';
@@ -1072,6 +1081,7 @@ class OpenHomeAlarm extends IPSModuleStrict
                     $form['elements'],
                     fn (bool $ipsView): array => $ipsView ? $this->OpenHomeAlarmIPSViewColorGuide() : $this->OpenHomeAlarmTileColorGuide()
                 );
+                $form = $this->VisuToolkitForm($form);
                 $configurationLocked = $this->IsSecurityConfigurationLocked();
                 if ($configurationLocked) {
                     $this->LockSecurityConfigurationFields($form['elements']);
@@ -1097,7 +1107,6 @@ class OpenHomeAlarm extends IPSModuleStrict
             }
             $this->InsertRetainedPartitionStatusVariableCleanup($form);
 
-            $form = $this->VisuToolkitForm($form);
             return $debugResult = $this->EncodeConfigurationForm($form);
         } catch (Throwable $debugException) {
             $debugFailed = true;
@@ -5623,7 +5632,15 @@ class OpenHomeAlarm extends IPSModuleStrict
 
             $action = is_string($request['action'] ?? null) ? $request['action'] : '';
             if ($action === 'GetState') {
-                $this->OutputIPSViewResponse($this->ControlStatePayload());
+                $payload = $this->ControlStatePayload();
+                if (is_string($request['paletteVersion'] ?? null)) {
+                    $version = $this->IPSViewPaletteVersion();
+                    if ($version !== $request['paletteVersion']) {
+                        $payload['PaletteVersion'] = $version;
+                        $payload['PaletteStyle'] = $this->IPSViewDashboardStyle();
+                    }
+                }
+                $this->OutputIPSViewResponse($payload);
 
                 return;
             }
@@ -6815,7 +6832,8 @@ class OpenHomeAlarm extends IPSModuleStrict
                 ['color.warning', 'Warning', 'Countdowns and not-ready states.'],
                 ['color.danger', 'Error and danger', 'Alarms, errors and critical states.']
             ],
-            'VisualizationThemeConfigurationHelper'
+            'VisualizationThemeConfigurationHelper',
+            false
         );
     }
 
@@ -6850,7 +6868,8 @@ class OpenHomeAlarm extends IPSModuleStrict
                 ['color.critical', 'Critical status', 'Alarms, errors and critical states.'],
                 ['color.shadow', 'Shadow color', 'Card and popup shadows.']
             ],
-            'IPSViewStyleHelper'
+            'IPSViewStyleHelper',
+            true
         );
     }
 
@@ -6866,7 +6885,8 @@ class OpenHomeAlarm extends IPSModuleStrict
         string $hint,
         string $asset,
         array $roles,
-        string $catalog
+        string $catalog,
+        bool $ipsView
     ): array {
         $german = $this->NormalizeHelperTranslationLanguage($this->ResolveHelperTranslationLanguage()) === 'de';
         $items = [
@@ -6886,6 +6906,25 @@ class OpenHomeAlarm extends IPSModuleStrict
                     . $this->TranslateHelperText($catalog, $key, $fallback)
                     . ': ' . $this->Translate($description)
             ];
+        }
+
+        // A previously loaded status-only helper has no automatic palette.
+        if (method_exists($this, 'VisuToolkitColors')) {
+            $uses = [
+                'ok'      => 'Ready and armed states.',
+                'warning' => 'Delays, maintenance and warnings.',
+                'error'   => 'Alarms, errors and critical states.',
+                'neutral' => 'Disarmed areas and disarming events.',
+                'info'    => 'Informational event history markers.',
+                'event'   => 'Other event history markers.',
+                'violet'  => 'Selected areas, focus rings and neutral active controls.'
+            ];
+            foreach ($this->VisuToolkitColors($ipsView) as $key => $color) {
+                $items[] = [
+                    'type'    => 'Label',
+                    'caption' => $this->VisuToolkitColorLabel($key) . ' · ' . $color . ' — ' . $this->Translate($uses[$key])
+                ];
+            }
         }
 
         return [
@@ -10027,6 +10066,7 @@ HTML;
             ? [
                 'endpoint'           => '/hook/' . $this->IPSViewHookAddress(),
                 'token'              => $this->IPSViewToken(),
+                'paletteVersion'     => $this->IPSViewPaletteVersion(),
                 'pollInterval'       => 3000,
                 'activePollInterval' => 1000,
                 'hiddenPollInterval' => 15000
@@ -10041,7 +10081,7 @@ HTML;
             'rootFontSize'      => $ipsView ? $this->IPSViewStyleRootFontSize() : '100%',
             'title'             => 'OpenHomeAlarm',
             'visualizationTheme'=> $this->VisualizationThemeCSS(),
-            'ipsViewStyle'      => $this->IPSViewStyleCSSVariables(':root') . $this->VisuToolkitStatusCSS(true),
+            'ipsViewStyle'      => $ipsView ? $this->IPSViewDashboardStyle() : '',
             'state'             => $this->ControlStatePayload(),
             'runtime'           => $runtime,
             'translations'      => $ipsView ? $this->IPSViewTranslationsFromLocale() : [],
@@ -15205,6 +15245,18 @@ HTML;
     {
         $this->SetValue(self::IDENT_LAST_FAULT_TIME, $time);
         $this->AlarmDebug(__FUNCTION__, __LINE__, 'SENDEN', 'Statuswert an Symcon übergeben.', ['Ziel' => self::IDENT_LAST_FAULT_TIME, 'Wert' => $time]);
+    }
+
+    /** Keep an open IPSView dashboard in sync without reloading the codepad or polling the core. */
+    private function IPSViewPaletteVersion(): string
+    {
+        return hash('sha256', $this->VisuToolkitStatusCSS(true));
+    }
+
+    /** Render the same style on initial load and after an authenticated palette change. */
+    private function IPSViewDashboardStyle(): string
+    {
+        return $this->IPSViewStyleCSSVariables(':root') . $this->VisuToolkitStatusCSS(true);
     }
 
     /** Apply inherited roles before native colors and contrast are derived. */

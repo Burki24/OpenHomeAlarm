@@ -73,7 +73,10 @@
 
 ## Neu
 
-- OpenHomeAlarm kann passende Statusfarben optional aus einer Visu Zentrale des Visu Toolkits übernehmen. Eigene Farben haben Vorrang.
+- **Farben aus Visu Toolkit** übernimmt mit je einer Auswahl für Kachel
+  und IPSView bis zu sieben Farben. Unscharfe und scharfe Bereiche nutzen
+  die Rollen Neutral und Erfolg. Die Farbzuordnung zeigt die wirksamen Werte.
+  Bestehende Verknüpfungen und gespeicherte eigene Farben bleiben erhalten.
 
 - Unter **Ansicht** sind die Designer für Kachel und IPSView einheitlich gegliedert. Beide Farbkarten zeigen die Informationsmarkierung im Systemprotokoll.
 

@@ -1198,6 +1198,7 @@ function ohaRenderEventHistory(state) {
         row.className = 'oha-history-row';
         const tone = ohaHistoryTone(event.Event);
         row.dataset.tone = tone;
+        if (event.Event === 'disarmed') row.dataset.event = 'disarmed';
 
         const marker = document.createElement('span');
         marker.className = 'oha-history-marker';
@@ -1516,6 +1517,26 @@ function ohaRender() {
     ohaScheduleCodeLockRefresh(selectedState);
 }
 
+// Solid badges and active controls need readable text even for very bright palettes.
+function ohaUpdateToolkitContrast() {
+    const root = document.documentElement;
+    const style = getComputedStyle(root);
+    for (const [key, role] of [['error', 'danger'], ['warning', 'warning'], ['violet', 'accent']]) {
+        const hex = style.getPropertyValue('--visu-toolkit-' + key).trim();
+        const property = '--oha-toolkit-on-' + role;
+        if (!/^#[0-9a-f]{6}$/i.test(hex)) {
+            root.style.removeProperty(property);
+            continue;
+        }
+        const [r, g, b] = hex.slice(1).match(/../g).map(pair => {
+            const v = parseInt(pair, 16) / 255;
+            return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+        });
+        const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        root.style.setProperty(property, luminance > 0.179 ? '#000000' : '#ffffff');
+    }
+}
+
 async function ohaIPSViewRequest(action, value) {
     if (!ohaIPSViewConfig?.endpoint || !ohaIPSViewConfig?.token) {
         throw new Error('IPSView transport is not configured.');
@@ -1526,6 +1547,9 @@ async function ohaIPSViewRequest(action, value) {
     body.set('action', action);
     body.set('value', JSON.stringify(value));
     body.set('clientName', ohaClientName);
+    if (action === 'GetState' && typeof ohaIPSViewConfig.paletteVersion === 'string') {
+        body.set('paletteVersion', ohaIPSViewConfig.paletteVersion);
+    }
 
     ohaIPSViewPendingRequests += 1;
     try {
@@ -1543,6 +1567,12 @@ async function ohaIPSViewRequest(action, value) {
             throw new Error(payload?.Error || `HTTP ${response.status}`);
         }
 
+        if (action === 'GetState' && ohaIsControlStatePayload(payload)
+            && typeof payload.PaletteStyle === 'string' && typeof payload.PaletteVersion === 'string') {
+            document.getElementById('oha-ipsview-style').textContent = payload.PaletteStyle;
+            ohaIPSViewConfig.paletteVersion = payload.PaletteVersion;
+            ohaUpdateToolkitContrast();
+        }
         handleMessage(payload);
         return payload;
     } finally {
@@ -2264,6 +2294,8 @@ if (typeof ohaDesktopCodepadQuery.addEventListener === 'function') {
 }
 
 window.addEventListener('resize', ohaSchedulePartitionNavHeight, { passive: true });
+document.addEventListener('DOMContentLoaded', ohaUpdateToolkitContrast);
+window.addEventListener('visu-toolkit-colors', ohaUpdateToolkitContrast);
 if (document.fonts?.ready) {
     document.fonts.ready.then(ohaSchedulePartitionNavHeight);
 }

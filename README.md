@@ -22,7 +22,11 @@ zeigt unter anderem, wie das Systemprotokoll Informationen markiert.
 
 - **OpenHomeAlarm** – zentrale Alarm- und Sicherheitslogik ([Dokumentation](OpenHomeAlarm))
 
-OpenHomeAlarm kann passende Statusfarben optional aus einer Visu Zentrale des Visu Toolkits übernehmen. Eigene Farben haben Vorrang. Ohne Verknüpfung bleibt die Darstellung unverändert.
+Über **Farben aus Visu Toolkit** kannst du für Kachel und IPSView getrennt
+alle passenden Farben einer Visu Zentrale übernehmen. Bestehende Verknüpfungen
+behalten die bisherige Übernahme einzelner Statusfarben und den Vorrang
+eigener Anpassungen. Die [Anleitung](OpenHomeAlarm/README.md#16-kachel-und-ipsview)
+erklärt die Zuordnung der sieben Farben.
 
 ## Voraussetzungen
 
