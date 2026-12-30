@@ -73,6 +73,8 @@
 
 ## Neu
 
+- Unter **Ansicht** sind die Designer für Kachel und IPSView einheitlich gegliedert. Beide Farbkarten zeigen die Informationsmarkierung im Systemprotokoll.
+
 - Die Symcon-Referenzsuche findet gespeicherte Eingänge, Aktions- und
   Rücksetzziele, das Durchgangsskript und die Push-Visualisierung auch bei
   deaktivierten Zeilen und im Wartungsmodus.

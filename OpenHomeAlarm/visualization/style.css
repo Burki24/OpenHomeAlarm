@@ -450,11 +450,17 @@ html:not(.oha-ipsview) .oha-shell {
 }
 
 .oha-partition-badge-fault {
+    color: var(--oha-warning-contrast, #151515);
     background: var(--oha-warning);
 }
 
 .oha-partition-badge-memory {
     background: var(--oha-danger);
+}
+
+@supports (color: contrast-color(white)) {
+    .oha-partition-badge-fault { color: contrast-color(var(--oha-warning)); }
+    .oha-partition-badge-memory { color: contrast-color(var(--oha-danger)); }
 }
 
 .oha-partition-countdown {

@@ -45,7 +45,7 @@ assertVisualization(
     str_contains($module, "require_once __DIR__ . '/../libs/helper/VisualizationThemeConfigurationHelper.php';")
         && str_contains($module, 'use \\Burki24\\SymconModuleHelper\\VisualizationThemeConfigurationHelper;')
         && str_contains($module, '$this->RegisterVisualizationThemeProperties();')
-        && str_contains($module, '$this->InsertVisualizationThemeFormItems(')
+        && str_contains($module, '$this->InsertVisualizationDesigners(')
         && str_contains($module, '$this->VisualizationThemeCSS()'),
     'The visualization must use the configurable shared Symcon theme helper.'
 );

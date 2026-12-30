@@ -1740,15 +1740,11 @@ ausgeblendet, bleibt die Bedienung strikt; ein ausgelöster Sensor wird dadurch
 nicht unsichtbar überbrückt. Die Einstellung ist bewusst nicht benutzerbezogen,
 weil beide Ausgaben dieselbe Instanzkonfiguration verwenden.
 
-Die Konfigurationsabschnitte **Kachel-Ansicht** und **IPSView** enthalten jeweils
-eine einklappbare, nummerierte OpenHomeAlarm-Beispielgrafik. Die Legende darunter
-verwendet exakt dieselben Feldnamen wie der jeweilige Farbdesigner und erklärt,
-welcher Teil des Alarm-Dashboards durch das Feld beeinflusst wird. Die Abbildungen
-sind schematisch und keine Live-Vorschau ungespeicherter Änderungen. Hellfarben,
-Kontraste, Transparenzen und Verläufe werden teilweise aus den Grundfarben
-abgeleitet. Das gemeinsame Feld **Information** beziehungsweise
-**Informationsfarbe** ist für zukünftige semantische Hinweise reserviert und
-steuert in OpenHomeAlarm derzeit kein eigenes sichtbares Element.
+Unter **Ansicht → Kachel-Designer** und **Ansicht → IPSView-Designer**
+zeigt **Farbzuordnung** ein nummeriertes Beispiel mit den jeweiligen Feldnamen.
+**Information** bzw. **Informationsfarbe** bestimmt Rand und Tönung der
+Informationsmarkierungen im Systemprotokoll. Warnungen und gespeicherte
+Alarme verwenden eigene Farben. Die Grafik zeigt Beispielfarben.
 
 Im unscharfen Grundzustand folgen auf den Sicherheitsstatus die Auswahl der
 Alarmbereiche und die Scharfmodi. Der Außenrahmen markiert den angezeigten
@@ -1925,7 +1921,7 @@ Modul.
 
 Sind Sensorverwaltung, Systemprotokoll und Systemdiagnose gleichzeitig sichtbar, werden sie bis zum Mobil-Breakpoint als drei gleich breite Bereiche dargestellt und wechseln anschließend direkt in eine einspaltige Anordnung. In der schmalen IPSView-Ansicht scrollt das vollständige Dashboard; die Detaillisten bilden dort keine verschachtelten Scrollbereiche, sodass ihre Kopfbereiche auf Touch-Geräten jederzeit wieder erreichbar bleiben. Auf schmalen Kachel- und IPSView-Darstellungen stehen die JSON-/CSV-Aktionen des Systemprotokolls und der Systemdiagnose in einer eigenen umbrechenden Zeile, damit keine Exportfunktion seitlich abgeschnitten wird.
 
-Zusätzlich kann im Konfigurationsabschnitt **IPSView** eine eigenständige WebContent-Variable **IPSView-Alarmanlage** aktiviert werden. Die optionale Ausgabe wird zentral durch den `IPSViewHTMLPageHelper` verwaltet. Sie verwendet dieselbe HTML-, CSS- und JavaScript-Oberfläche wie die native Kachel und ist vollständig bedienbar: Scharfmodi, Deaktivierung mit Code, Sensorüberbrückungen, Alarmgedächtnis und Rücksetzung des Alarmausgangs stehen auch in IPSView zur Verfügung. In IPSView muss die Variable in einer **HTML-Box** mit dem Renderer **Browser des Clients** dargestellt werden, da nur dieser Renderer JavaScript unterstützt.
+Zusätzlich kann unter **Ansicht → IPSView-Designer → Ausgabe und Verbindung** eine eigenständige WebContent-Variable **IPSView-Alarmanlage** aktiviert werden. Die optionale Ausgabe wird zentral durch den `IPSViewHTMLPageHelper` verwaltet. Sie verwendet dieselbe HTML-, CSS- und JavaScript-Oberfläche wie die native Kachel und ist vollständig bedienbar: Scharfmodi, Deaktivierung mit Code, Sensorüberbrückungen, Alarmgedächtnis und Rücksetzung des Alarmausgangs stehen auch in IPSView zur Verfügung. In IPSView muss die Variable in einer **HTML-Box** mit dem Renderer **Browser des Clients** dargestellt werden, da nur dieser Renderer JavaScript unterstützt.
 
 Die HTML-Box bettet das Dashboard von einer authentifizierten WebHook-Adresse
 derselben OpenHomeAlarm-Instanz ein. Dadurch besitzt die Anwendung in IPSView
@@ -1949,7 +1945,7 @@ HTML-SDK-Kachel und die IPSView-WebContent-Seite. Individuelle klassische
 WebFront-Seiten können die dokumentierten `OHA_*`-Funktionen verwenden, müssen
 aber vom Anwender selbst gestaltet und gepflegt werden.
 
-Wer die Ausgabe nicht nutzt, entfernt unter **Ansicht → IPSView** den Haken
+Wer die Ausgabe nicht nutzt, entfernt unter **Ansicht → IPSView-Designer → Ausgabe und Verbindung** den Haken
 bei **IPSView-HTML-Ausgabe bereitstellen** und übernimmt die Änderungen. Der
 WebHook für IPSView ist dann inaktiv und das von OpenHomeAlarm erzeugte
 Loader-HTML wird aus der WebContent-Variable entfernt. Objekt-ID und
@@ -1958,7 +1954,7 @@ bleiben in Betrieb. Bei erneuter Aktivierung füllt das Modul dieselbe Variable
 wieder. Eine Löschung der Variable ist nur nach ausdrücklicher Bestätigung
 im Instanzformular möglich.
 
-Für die Darstellung stehen gemeinsame Stilquellen zur Verfügung: **Benutzerdefinierter Stil**, **IPSView-Standardstil**, **Helle Vorgabe**, **Dunkle Vorgabe**, ein validiertes **Style Profile V1** sowie die zentralen Vorgaben **Hell**, **Dunkel**, **Warm**, **Kühl**, **Erdig**, **Wasser** und **Sonnig**. Beim IPSView-Standardstil wird ein in Symcon hinterlegtes `.ipsView`-Medienobjekt ausgewählt; der Helper übernimmt daraus ausschließlich freigegebene globale Stylewerte. Style Profile V1 lädt eine vollständige validierte Gestaltung aus einem Medienobjekt. Änderungen an ausgewählten Medienobjekten aktualisieren die HTML-Seite automatisch. Der benutzerdefinierte Stil erlaubt dieselben universellen Einstellungen für View-, Seiten-, Label-, Bedienelement- und Popupflächen, normale/aktive/inaktive Texte, Icons, Rahmen, Linien, Akzent-, Informations-, positive, warnende und kritische Zustände sowie Typografie, Schatten, Deckkraft und Verlaufsstärke. Zusätzlich enthält die gemeinsame Bearbeitungsmaske einen eingeklappten Expertenbereich für die gruppierten nativen IPSView-Farben. Einzelne native Werte werden erst nach Aktivierung der jeweiligen Überschreibung wirksam und erben andernfalls weiterhin ihre semantische Grundfarbe. OpenHomeAlarm ordnet seine fachlichen Zustände nur noch diesen gemeinsamen Stilrollen zu und definiert keine eigene IPSView-Farbpalette mehr. Der View-Hintergrund bildet die vollständige HTML-Box, der Seitenhintergrund die Informationskarten und Inhaltsbereiche; normale, aktive und inaktive Bedienelemente verwenden ausschließlich die zugehörigen Bedienelementflächen. Primärtext wird ausschließlich für normalen Inhalt und Werte verwendet. Eyebrows, Abschnittskennzeichnungen und Feldnamen nutzen die Label-Schrift, Beschreibungen die sekundäre Schrift, zurückhaltende Hinweise die Faint-Schrift und neutrale Symbole die Iconfarbe. Die aktive beziehungsweise inaktive Schrift wird auch auf den sichtbaren Text des jeweiligen Bedienelements angewendet. Dadurch führt dieselbe Farbeinstellung in allen Modulen zur gleichen semantischen Änderung.
+Für die Darstellung stehen gemeinsame Stilquellen zur Verfügung: **Benutzerdefinierter Stil**, **IPSView-Standardstil**, **Helle Vorgabe**, **Dunkle Vorgabe**, ein validiertes **Style Profile V1** sowie die zentralen Vorgaben **Hell**, **Dunkel**, **Warm**, **Kühl**, **Erdig**, **Wasser** und **Sonnig**. Beim IPSView-Standardstil wird ein in Symcon hinterlegtes `.ipsView`-Medienobjekt ausgewählt; der Helper übernimmt daraus ausschließlich freigegebene globale Stylewerte. Style Profile V1 lädt eine vollständige validierte Gestaltung aus einem Medienobjekt. Änderungen an ausgewählten Medienobjekten aktualisieren die HTML-Seite automatisch. Der benutzerdefinierte Stil erlaubt dieselben universellen Einstellungen für View-, Seiten-, Label-, Bedienelement- und Popupflächen, normale/aktive/inaktive Texte, Icons, Rahmen, Linien, Akzent-, Informations-, positive, warnende und kritische Zustände sowie Typografie, Schatten, Deckkraft und Verlaufsstärke. Die HTML-Ansicht bietet die tatsächlich verwendeten Farbrollen an. Gespeicherte Ausnahmen für native IPSView-Bedienelemente bleiben erhalten und ausgeblendet. OpenHomeAlarm ordnet seine fachlichen Zustände nur noch diesen gemeinsamen Stilrollen zu und definiert keine eigene IPSView-Farbpalette mehr. Der View-Hintergrund bildet die vollständige HTML-Box, der Seitenhintergrund die Informationskarten und Inhaltsbereiche; normale, aktive und inaktive Bedienelemente verwenden ausschließlich die zugehörigen Bedienelementflächen. Primärtext wird ausschließlich für normalen Inhalt und Werte verwendet. Eyebrows, Abschnittskennzeichnungen und Feldnamen nutzen die Label-Schrift, Beschreibungen die sekundäre Schrift, zurückhaltende Hinweise die Faint-Schrift und neutrale Symbole die Iconfarbe. Die aktive beziehungsweise inaktive Schrift wird auch auf den sichtbaren Text des jeweiligen Bedienelements angewendet. Dadurch führt dieselbe Farbeinstellung in allen Modulen zur gleichen semantischen Änderung.
 
 Da IPSView keine HTML-SDK-`requestAction()`-Brücke bereitstellt, kommuniziert die Seite über einen instanzbezogenen Symcon-WebHook. Das Modul erzeugt dafür ein zufälliges, persistentes Zugriffstoken und akzeptiert ausschließlich die fest freigegebenen Visualisierungsaktionen per POST. Der Deaktivierungscode wird nur im Request-Body übertragen, weder in einer URL noch in einer Symcon-Variable gespeichert und nicht protokolliert. Der optionale Bediengerätename wird als selbst angegebene Zuordnungsinformation mitgesendet, aber niemals als Authentifizierung ausgewertet. Der aktuelle Zustand wird zyklisch vom Modul gelesen; während Eingangs- und Ausgangsverzögerungen sowie Code-Sperren erfolgt die Aktualisierung häufiger. Für einen Zugriff außerhalb des eigenen Netzes sollte ausschließlich eine verschlüsselte HTTPS-/Connect-Verbindung verwendet werden.
 

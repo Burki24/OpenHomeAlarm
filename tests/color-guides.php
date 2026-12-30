@@ -78,8 +78,7 @@ foreach ($assets as $stem => $definition) {
 foreach ([
     'Color mapping: OpenHomeAlarm tile',
     'Color mapping: OpenHomeAlarm IPSView',
-    'Reserved by the shared tile theme; OpenHomeAlarm currently has no separate information-colored element.',
-    'Reserved by the shared IPSView style; OpenHomeAlarm currently has no separate information-colored element.'
+    'Border and tint of informational event history markers.'
 ] as $localeKey) {
     assertColorGuide(
         isset($locale['translations']['de'][$localeKey])
@@ -91,12 +90,13 @@ foreach ([
 assertColorGuide(
     str_contains($module, '$this->OpenHomeAlarmTileColorGuide()')
     && str_contains($module, '$this->OpenHomeAlarmIPSViewColorGuide()')
-    && str_contains($module, "'Tile view'")
-    && str_contains($module, "'IPSView'")
+    && str_contains($module, '$this->InsertVisualizationDesigners(')
+    && str_contains($css, '--oha-history-color: var(--oha-info)')
+    && !str_contains($module, 'no separate information-colored element')
     && str_contains($module, "'width' => '100%'")
     && str_contains($module, "'color.information', 'Information'")
     && str_contains($module, "'color.information', 'Information color'"),
-    'Both designers must embed a responsive module-specific guide and explicitly describe their reserved information field.'
+    'Both designers must embed a responsive module-specific guide and explicitly describe the information marker in the event history.'
 );
 
 foreach ([

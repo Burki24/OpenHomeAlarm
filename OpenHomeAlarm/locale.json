@@ -219,7 +219,6 @@
             "Security state and section headings.": "Sicherheitsstatus und Abschnittsüberschriften.",
             "Descriptions, details and secondary information.": "Beschreibungen, Details und ergänzende Informationen.",
             "Selected areas, focus rings and neutral active controls.": "Ausgewählte Bereiche, Fokusringe und neutrale aktive Bedienelemente.",
-            "Reserved by the shared tile theme; OpenHomeAlarm currently has no separate information-colored element.": "Vom gemeinsamen Kacheldesign reserviert; OpenHomeAlarm besitzt derzeit kein eigenes informationsfarbenes Element.",
             "Ready and armed states.": "Bereite und scharfgeschaltete Zustände.",
             "Countdowns and not-ready states.": "Countdowns und nicht bereite Zustände.",
             "Alarms, errors and critical states.": "Alarme, Fehler und kritische Zustände.",
@@ -240,7 +239,6 @@
             "Separators in event and diagnostic lists.": "Trennlinien in Ereignis- und Diagnoselisten.",
             "Codepad and dialog background.": "Hintergrund von Codefeld und Dialogen.",
             "Codepad and dialog border.": "Rahmen von Codefeld und Dialogen.",
-            "Reserved by the shared IPSView style; OpenHomeAlarm currently has no separate information-colored element.": "Vom gemeinsamen IPSView-Stil reserviert; OpenHomeAlarm besitzt derzeit kein eigenes informationsfarbenes Element.",
             "Card and popup shadows.": "Schatten von Karten und Popups.",
             "Mode": "Modus",
             "State": "Status",
@@ -759,7 +757,10 @@
             "Turn off IPSView HTML output here if you do not use it. The alarm system and Symcon tile continue to operate.": "Schalten Sie die IPSView-HTML-Ausgabe hier aus, wenn Sie sie nicht nutzen. Alarmanlage und Symcon-Kachel bleiben in Betrieb.",
             "In IPSView, use an HTML-Box with the client browser renderer so JavaScript and the controls are available.": "In IPSView eine HTML-Box mit dem Renderer „Browser des Clients“ verwenden, damit JavaScript und die Bedienfunktionen verfügbar sind.",
             "The OpenHomeAlarm view could not be loaded. Please regenerate the IPSView HTML in the instance configuration.": "Die OpenHomeAlarm-Ansicht konnte nicht geladen werden. Bitte erzeugen Sie das IPSView-HTML in der Instanzkonfiguration neu.",
-            "IPSView alarm system": "IPSView-Alarmanlage"
+            "IPSView alarm system": "IPSView-Alarmanlage",
+            "Tile designer": "Kachel-Designer",
+            "IPSView designer": "IPSView-Designer",
+            "Border and tint of informational event history markers.": "Rand und Füllung der Markierung bei Informationen im Ereignisprotokoll."
         }
     }
 }

@@ -17,6 +17,9 @@ aktuellen Symcon-Namen, keine automatisch ergänzten IDs.
 
 ## Module
 
+Unter **Ansicht** haben Kachel und IPSView eigene Designer. Die Farbzuordnung
+zeigt unter anderem, wie das Systemprotokoll Informationen markiert.
+
 - **OpenHomeAlarm** – zentrale Alarm- und Sicherheitslogik ([Dokumentation](OpenHomeAlarm))
 
 ## Voraussetzungen

@@ -1057,17 +1057,9 @@ class OpenHomeAlarm extends IPSModuleStrict
                         'Creates a WebContent variable with a fully operable alarm dashboard for an IPSView HTML-Box.'
                     )
                 );
-                $this->InsertIPSViewStyleFormItems($form['elements'], colorWidth: '220px');
-                $this->InsertVisualizationThemeFormItems($form['elements'], colorWidth: '220px');
-                $this->InsertOpenHomeAlarmColorGuide(
+                $this->InsertVisualizationDesigners(
                     $form['elements'],
-                    'Tile view',
-                    $this->OpenHomeAlarmTileColorGuide()
-                );
-                $this->InsertOpenHomeAlarmColorGuide(
-                    $form['elements'],
-                    'IPSView',
-                    $this->OpenHomeAlarmIPSViewColorGuide()
+                    fn (bool $ipsView): array => $ipsView ? $this->OpenHomeAlarmIPSViewColorGuide() : $this->OpenHomeAlarmTileColorGuide()
                 );
                 $configurationLocked = $this->IsSecurityConfigurationLocked();
                 if ($configurationLocked) {
@@ -5535,16 +5527,24 @@ class OpenHomeAlarm extends IPSModuleStrict
     }
 
     /**
-     * Hides native IPSView control families that are unrelated to the alarm dashboard.
-     *
+     * The HTML dashboard uses semantic colors. Keep all native overrides registered.
      * @return list<string>
      */
     protected function IPSViewStyleNativeFamilyNames(): array
     {
-        return array_values(array_diff(
-            array_keys(\Burki24\SymconModuleHelper\IPSViewControlThemeHelper::families()),
-            [\Burki24\SymconModuleHelper\IPSViewControlThemeHelper::FAMILY_CALENDAR]
-        ));
+        return [];
+    }
+
+    /** @return list<string> All nine mapped tile roles. */
+    protected function VisualizationThemeFormColorRoles(): array
+    {
+        return array_keys(self::VISUALIZATION_THEME_COLORS);
+    }
+
+    /** @return list<string> All dashboard colors, including the event history. */
+    protected function IPSViewStyleFormColorRoles(): array
+    {
+        return array_keys(self::IPSVIEW_STYLE_COLOR_PROPERTIES);
     }
 
     /**
@@ -6795,7 +6795,7 @@ class OpenHomeAlarm extends IPSModuleStrict
                 ['color.heading', 'Headings', 'Security state and section headings.'],
                 ['color.subheading', 'Subheadings and secondary text', 'Descriptions, details and secondary information.'],
                 ['color.accent', 'Accent', 'Selected areas, focus rings and neutral active controls.'],
-                ['color.information', 'Information', 'Reserved by the shared tile theme; OpenHomeAlarm currently has no separate information-colored element.'],
+                ['color.information', 'Information', 'Border and tint of informational event history markers.'],
                 ['color.success', 'Success', 'Ready and armed states.'],
                 ['color.warning', 'Warning', 'Countdowns and not-ready states.'],
                 ['color.danger', 'Error and danger', 'Alarms, errors and critical states.']
@@ -6829,7 +6829,7 @@ class OpenHomeAlarm extends IPSModuleStrict
                 ['color.popup_background', 'Popup background', 'Codepad and dialog background.'],
                 ['color.popup_border', 'Popup border', 'Codepad and dialog border.'],
                 ['color.accent', 'Accent color', 'Selected areas, focus rings and neutral active states.'],
-                ['color.information', 'Information color', 'Reserved by the shared IPSView style; OpenHomeAlarm currently has no separate information-colored element.'],
+                ['color.information', 'Information color', 'Border and tint of informational event history markers.'],
                 ['color.positive', 'Positive status', 'Ready and armed states.'],
                 ['color.warning', 'Warning status', 'Countdowns and not-ready states.'],
                 ['color.critical', 'Critical status', 'Alarms, errors and critical states.'],
@@ -6880,39 +6880,6 @@ class OpenHomeAlarm extends IPSModuleStrict
             'expanded' => false,
             'items'    => $items
         ];
-    }
-
-    /** Appends a guide to the matching nested configuration panel exactly once. */
-    private function InsertOpenHomeAlarmColorGuide(array &$elements, string $panelCaption, array $guide): bool
-    {
-        foreach ($elements as &$element) {
-            if (($element['type'] ?? null) === 'ExpansionPanel'
-                && ($element['caption'] ?? null) === $panelCaption
-                && isset($element['items'])
-                && is_array($element['items'])) {
-                foreach ($element['items'] as $item) {
-                    if (($guide['name'] ?? '') !== ''
-                        && ($item['name'] ?? null) === $guide['name']) {
-                        unset($element);
-
-                        return true;
-                    }
-                }
-                $element['items'][] = $guide;
-                unset($element);
-
-                return true;
-            }
-            if (isset($element['items']) && is_array($element['items'])
-                && $this->InsertOpenHomeAlarmColorGuide($element['items'], $panelCaption, $guide)) {
-                unset($element);
-
-                return true;
-            }
-        }
-        unset($element);
-
-        return false;
     }
 
     /**

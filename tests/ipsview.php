@@ -167,7 +167,7 @@ assertIPSView(
     str_contains($module, "require_once __DIR__ . '/../libs/helper/IPSViewStyleConfigurationHelper.php';")
         && str_contains($module, 'use \Burki24\SymconModuleHelper\IPSViewStyleConfigurationHelper;')
         && str_contains($module, '$this->RegisterIPSViewStyleProperties();')
-        && str_contains($module, "\$this->InsertIPSViewStyleFormItems(\$form['elements'], colorWidth: '220px')")
+        && str_contains($module, '$this->InsertVisualizationDesigners(')
         && str_contains($module, "\$this->IPSViewStyleCSSVariables(':root')")
         && str_contains($module, '$this->RegisterIPSViewStyleMediaMessages();')
         && str_contains($module, '$this->IsIPSViewStyleMediaUpdate($SenderID, $Message)')
@@ -293,9 +293,9 @@ assertIPSView(
 );
 assertIPSView(
     str_contains($form, '"caption": "View"')
-        && str_contains($form, '"caption": "Tile view"')
+        && str_contains($form, '"caption": "Tile designer"')
         && str_contains($form, '"caption": "Configure optional IPSView HTML output."')
-        && str_contains($form, '"caption": "Configure the shared IPSView style used by the standalone HTML page."')
+        && str_contains($form, '"caption": "IPSView designer"')
         && !str_contains($form, '"name": "EnableIPSView"')
         && !str_contains($form, '"name": "IPSViewTheme"')
         && !str_contains($form, '"name": "IPSViewTransparent"')
@@ -303,7 +303,7 @@ assertIPSView(
         && str_contains($module, '$this->InsertIPSViewHTMLPageFormItems(')
         && str_contains($module, '$this->HandleIPSViewHTMLPageAction($Ident, $Value)')
         && str_contains($module, 'protected function IPSViewStyleNativeFamilyNames(): array')
-        && str_contains($module, 'IPSViewControlThemeHelper::FAMILY_CALENDAR')
+        && str_contains($module, '$this->InsertVisualizationDesigners(')
         && str_contains($htmlPageHelper, "private const IPSVIEW_HTML_REGENERATE_ACTION = 'IPSViewHTMLRegenerateVariables';")
         && str_contains($htmlPageHelper, "'action.regenerate_variables'    => 'Regenerate IPSView HTML'")
         && str_contains($htmlPageHelper, 'protected function RegenerateIPSViewHTMLPages(): bool'),
