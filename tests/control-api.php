@@ -1837,4 +1837,6 @@ assertControlApi(
     'The event history must retain both maintenance transitions.'
 );
 
+require __DIR__ . '/visu-toolkit.php';
+
 fwrite(STDOUT, "OpenHomeAlarm control API checks passed.\n");

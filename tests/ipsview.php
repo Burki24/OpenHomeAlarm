@@ -165,7 +165,7 @@ assertIPSView(
 );
 assertIPSView(
     str_contains($module, "require_once __DIR__ . '/../libs/helper/IPSViewStyleConfigurationHelper.php';")
-        && str_contains($module, 'use \Burki24\SymconModuleHelper\IPSViewStyleConfigurationHelper;')
+        && str_contains($module, 'use \Burki24\SymconModuleHelper\IPSViewStyleConfigurationHelper {')
         && str_contains($module, '$this->RegisterIPSViewStyleProperties();')
         && str_contains($module, '$this->InsertVisualizationDesigners(')
         && str_contains($module, "\$this->IPSViewStyleCSSVariables(':root')")

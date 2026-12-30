@@ -31,7 +31,7 @@
     --oha-warning-soft: var(--symc-warning-soft);
     --oha-danger: var(--symc-danger);
     --oha-danger-soft: var(--symc-danger-soft);
-    --oha-danger-contrast: #ffffff;
+    --oha-danger-contrast: var(--symc-on-danger, #ffffff);
     --oha-control-inactive: var(--symc-surface);
     --oha-popup-background: var(--symc-background);
     --oha-popup-border: var(--symc-border);
@@ -84,13 +84,13 @@ html.oha-ipsview {
     --oha-info: var(--ipsview-role-information);
     --oha-success-soft: var(--ipsview-role-positive-soft);
     --oha-success-border: var(--ipsview-role-positive-border);
-    --oha-success-contrast: var(--ipsview-role-positive-contrast);
+    --oha-success-contrast: var(--symc-on-success, var(--ipsview-role-positive-contrast));
     --oha-warning: var(--ipsview-role-warning);
     --oha-warning-soft: var(--ipsview-role-warning-soft);
-    --oha-warning-contrast: var(--ipsview-role-warning-contrast);
+    --oha-warning-contrast: var(--symc-on-warning, var(--ipsview-role-warning-contrast));
     --oha-danger: var(--ipsview-role-critical);
     --oha-danger-soft: var(--ipsview-role-critical-soft);
-    --oha-danger-contrast: var(--ipsview-role-critical-contrast);
+    --oha-danger-contrast: var(--symc-on-danger, var(--ipsview-role-critical-contrast));
     --oha-popup-background: var(--ipsview-role-popup-background);
     --oha-popup-border: var(--ipsview-role-popup-border);
     --oha-popup-shadow: var(--ipsview-role-popup-shadow);
@@ -450,7 +450,7 @@ html:not(.oha-ipsview) .oha-shell {
 }
 
 .oha-partition-badge-fault {
-    color: var(--oha-warning-contrast, #151515);
+    color: var(--symc-on-warning, var(--oha-warning-contrast, #151515));
     background: var(--oha-warning);
 }
 

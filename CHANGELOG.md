@@ -73,6 +73,8 @@
 
 ## Neu
 
+- OpenHomeAlarm kann passende Statusfarben optional aus einer Visu Zentrale des Visu Toolkits übernehmen. Eigene Farben haben Vorrang.
+
 - Unter **Ansicht** sind die Designer für Kachel und IPSView einheitlich gegliedert. Beide Farbkarten zeigen die Informationsmarkierung im Systemprotokoll.
 
 - Die Symcon-Referenzsuche findet gespeicherte Eingänge, Aktions- und
@@ -525,6 +527,8 @@ beispielsweise `v1.109.0`.
   normale, fehlende oder unlesbare Sensoren und blockierende Störungen bleiben strikt.
 
 ### Added
+
+- Tiles and custom IPSView styles can inherit Visu Core status colors independently. Local overrides take priority.
 
 - Direkter Pushover-Versand ohne zusätzliches Symcon-Modul mit optionalem
   Empfängergerät, Sound, Priorität und verzögerter Alarm-Eskalation. Notfall-

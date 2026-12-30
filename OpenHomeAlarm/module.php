@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/../libs/helper/VisuToolkitHelper.php';
+
 use Burki24\OpenHomeAlarm\AlarmActionExecutor;
 use Burki24\OpenHomeAlarm\AlarmArmingSchedule;
 use Burki24\OpenHomeAlarm\AlarmCodeProtection;
@@ -74,15 +76,22 @@ require_once __DIR__ . '/../libs/helper/VisualizationThemeConfigurationHelper.ph
  */
 class OpenHomeAlarm extends IPSModuleStrict
 {
+    use \Burki24\SymconModuleHelper\VisuToolkitHelper;
+
     use \Burki24\OpenHomeAlarm\AlarmCommissioningChecks;
     use \Burki24\SymconModuleHelper\ConfigurationFormHelper;
     use \Burki24\SymconModuleHelper\DebugHelper;
     use \Burki24\SymconModuleHelper\IPSViewHTMLPageHelper;
-    use \Burki24\SymconModuleHelper\IPSViewStyleConfigurationHelper;
+    use \Burki24\SymconModuleHelper\IPSViewStyleConfigurationHelper {
+        IPSViewCustomStyle as private LocalIPSViewCustomStyle;
+    }
     use \Burki24\SymconModuleHelper\PersistentJsonCacheHelper;
     use \Burki24\SymconModuleHelper\VariablePresentationHelper;
     use \Burki24\SymconModuleHelper\VisualizationAssetHelper;
     use \Burki24\SymconModuleHelper\VisualizationThemeConfigurationHelper;
+
+    protected const VISU_TOOLKIT_ROLES = ['info', 'ok', 'warning', 'error'];
+    protected const VISU_TOOLKIT_IPSVIEW_ROLES = ['info', 'ok', 'warning', 'error'];
 
     private const CONTROL_API_VERSION = 3;
     private const VISUALIZATION_ACTION_TRANSPORT = 'openhomealarm-visualization';
@@ -392,6 +401,7 @@ class OpenHomeAlarm extends IPSModuleStrict
         $this->BeginAlarmDebug(__FUNCTION__, __LINE__);
         try {
             parent::Create();
+            $this->RegisterVisuToolkitProperties();
 
             $this->SetVisualizationType(1);
 
@@ -998,6 +1008,7 @@ class OpenHomeAlarm extends IPSModuleStrict
             $this->SetTimerInterval(self::TIMER_AUTOMATIC_ARMING, 0);
             $this->SetTimerInterval(self::TIMER_ALARM_ESCALATION, 0);
             $this->RegisterMessage(0, IPS_KERNELSTARTED);
+            $this->ApplyVisuToolkit();
             $this->RegisterIPSViewStyleMediaMessages();
             $this->MaintainIPSViewHTMLVariable(
                 self::IDENT_IPSVIEW_ALARM,
@@ -1086,6 +1097,7 @@ class OpenHomeAlarm extends IPSModuleStrict
             }
             $this->InsertRetainedPartitionStatusVariableCleanup($form);
 
+            $form = $this->VisuToolkitForm($form);
             return $debugResult = $this->EncodeConfigurationForm($form);
         } catch (Throwable $debugException) {
             $debugFailed = true;
@@ -1112,7 +1124,7 @@ class OpenHomeAlarm extends IPSModuleStrict
         $debugFailed = false;
         $this->BeginAlarmDebug(__FUNCTION__, __LINE__);
         try {
-            return $debugResult = $this->RenderVisualizationHTML(false);
+            return $debugResult = $this->VisuToolkitTileHTML($this->RenderVisualizationHTML(false));
         } catch (Throwable $debugException) {
             $debugFailed = true;
             $this->AlarmDebug(__FUNCTION__, __LINE__, 'FEHLER', 'Funktion durch Ausnahme abgebrochen.', [
@@ -2287,6 +2299,9 @@ class OpenHomeAlarm extends IPSModuleStrict
                 return;
             }
 
+            if ($this->HandleVisuToolkitMessage($SenderID, $Message)) {
+                return;
+            }
             if ($SenderID === 0 && $Message === IPS_KERNELSTARTED) {
                 $this->InterruptWalkTest();
                 // A physical action whose deadline passed while Symcon was unavailable is not replayed.
@@ -10026,7 +10041,7 @@ HTML;
             'rootFontSize'      => $ipsView ? $this->IPSViewStyleRootFontSize() : '100%',
             'title'             => 'OpenHomeAlarm',
             'visualizationTheme'=> $this->VisualizationThemeCSS(),
-            'ipsViewStyle'      => $this->IPSViewStyleCSSVariables(':root'),
+            'ipsViewStyle'      => $this->IPSViewStyleCSSVariables(':root') . $this->VisuToolkitStatusCSS(true),
             'state'             => $this->ControlStatePayload(),
             'runtime'           => $runtime,
             'translations'      => $ipsView ? $this->IPSViewTranslationsFromLocale() : [],
@@ -11790,7 +11805,7 @@ HTML;
                 }
             }
 
-            $wanted = [];
+            $wanted = $this->VisuToolkitReferences();
             foreach (array_unique($ids) as $id) {
                 if ($id > 0 && $id !== ($this->InstanceID ?? 0) && IPS_ObjectExists($id)) {
                     $wanted[] = $id;
@@ -11894,6 +11909,9 @@ HTML;
             }
 
             foreach (array_diff_key($registeredVariableIDs, $wantedVariableIDs) as $variableID => $_) {
+                if ($messageID === OM_UNREGISTER && in_array($variableID, $this->VisuToolkitReferences(), true)) {
+                    continue;
+                }
                 $this->UnregisterMessage((int) $variableID, $messageID);
             }
 
@@ -15187,5 +15205,19 @@ HTML;
     {
         $this->SetValue(self::IDENT_LAST_FAULT_TIME, $time);
         $this->AlarmDebug(__FUNCTION__, __LINE__, 'SENDEN', 'Statuswert an Symcon übergeben.', ['Ziel' => self::IDENT_LAST_FAULT_TIME, 'Wert' => $time]);
+    }
+
+    /** Apply inherited roles before native colors and contrast are derived. */
+    private function IPSViewCustomStyle(): array
+    {
+        return $this->VisuToolkitIPSViewStyle($this->LocalIPSViewCustomStyle());
+    }
+
+    /** Refresh stored output independently of the open tile and its interaction state. */
+    private function RefreshVisuToolkitPages(bool $tile, bool $ipsView): void
+    {
+        if ($ipsView && $this->IsIPSViewHTMLPageEnabled()) {
+            $this->UpdateIPSViewHTML();
+        }
     }
 }

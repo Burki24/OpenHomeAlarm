@@ -22,6 +22,8 @@ zeigt unter anderem, wie das Systemprotokoll Informationen markiert.
 
 - **OpenHomeAlarm** – zentrale Alarm- und Sicherheitslogik ([Dokumentation](OpenHomeAlarm))
 
+OpenHomeAlarm kann passende Statusfarben optional aus einer Visu Zentrale des Visu Toolkits übernehmen. Eigene Farben haben Vorrang. Ohne Verknüpfung bleibt die Darstellung unverändert.
+
 ## Voraussetzungen
 
 - Symcon ab Version 9.0
