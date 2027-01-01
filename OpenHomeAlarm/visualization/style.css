@@ -2814,6 +2814,8 @@ html.oha-ipsview .oha-hero {
 }
 
 html.oha-ipsview .oha-mode-button[data-active="true"] {
+    border-color: var(--visu-toolkit-design-accent, var(--oha-border));
+    color: var(--visu-toolkit-selection-text, var(--oha-text));
     background: var(--visu-toolkit-selection, var(--oha-gradient-accent) var(--oha-surface-strong));
 }
 
