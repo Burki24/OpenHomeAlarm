@@ -4,6 +4,7 @@
 
 ## Korrigiert
 
+- Aktive Schaltflächen behalten bei automatischer Textkontrastkorrektur den Rahmen in der Akzentfarbe.
 - Eigene Namen der Statusvariablen bleiben beim Übernehmen von Änderungen
   erhalten. Bei einer Bereichsumbenennung folgen nur die Standardnamen.
 - Nach dem Austausch eines gelöschten Sensors oder Störungseingangs nennt die

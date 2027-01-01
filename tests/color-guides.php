@@ -135,6 +135,10 @@ foreach ([
     assertColorGuide(str_contains($css, $mapping), 'The documented color guide requires CSS mapping: ' . $mapping);
 }
 
+assertColorGuide(!str_contains($css, 'border-color: var(--visu-toolkit-selection-text'), 'Active borders must keep the accent when the text contrast changes.');
+
+assertColorGuide(str_contains($css, 'border-color: var(--visu-toolkit-design-accent, var(--oha-border));'), 'The IPSView panel must preserve the active design border and local fallback.');
+
 echo "OpenHomeAlarm color guide checks passed.\n";
 
 function escapeGuideLabel(string $value): string
