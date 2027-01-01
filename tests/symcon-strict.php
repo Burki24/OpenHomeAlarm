@@ -78,8 +78,8 @@ $workflow = (string) file_get_contents($root . '/.github/workflows/tests.yml');
 assertFoundation(
     str_contains($workflow, "jobs:\n  tests:")
         && str_contains($workflow, 'name: tests')
-        && str_contains($workflow, 'Burki24/Symcon_ModuleCI/php-tests@v1.0.0'),
-    'The test workflow must use the shared tests status check from Symcon_ModuleCI v1.0.0.'
+        && str_contains($workflow, 'Burki24/Symcon_ModuleCI/php-tests@v1.3.0'),
+    'The test workflow must use the shared tests status check from Symcon_ModuleCI v1.3.0.'
 );
 
 fwrite(STDOUT, "OpenHomeAlarm foundation checks passed.\n");

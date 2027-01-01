@@ -256,8 +256,8 @@ def main() -> None:
     ).read_text(encoding="utf-8")
     if "jobs:\n  tests:" not in workflow_tests or "name: tests" not in workflow_tests:
         fail("Tests workflow job and status check must be named tests.")
-    if "Burki24/Symcon_ModuleCI/php-tests@v1.0.0" not in workflow_tests:
-        fail("Tests workflow must use Symcon_ModuleCI php-tests v1.0.0.")
+    if "Burki24/Symcon_ModuleCI/php-tests@v1.3.0" not in workflow_tests:
+        fail("Tests workflow must use Symcon_ModuleCI php-tests v1.3.0.")
     if "jobs:\n  style:" not in workflow_style or "name: style" not in workflow_style:
         fail("Style workflow job and status check must be named style.")
     if "Burki24/Symcon_ModuleCI/style@v1.2.0" not in workflow_style:
@@ -266,7 +266,7 @@ def main() -> None:
         "actions/create-github-app-token@v3",
         "vars.HELPER_SYNC_APP_CLIENT_ID",
         "secrets.HELPER_SYNC_APP_PRIVATE_KEY",
-        "Burki24/Symcon_ModuleCI/php-tests@v1.0.0",
+        "Burki24/Symcon_ModuleCI/php-tests@v1.3.0",
         ".github/scripts/update_library_metadata.py",
         "CHORE: Update library metadata",
     ):
