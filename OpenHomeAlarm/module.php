@@ -90,6 +90,8 @@ class OpenHomeAlarm extends IPSModuleStrict
     use \Burki24\SymconModuleHelper\VisualizationAssetHelper;
     use \Burki24\SymconModuleHelper\VisualizationThemeConfigurationHelper;
 
+    protected const VISU_TOOLKIT_DESIGN_OUTPUTS = ['tile', 'ipsview'];
+    protected const VISU_TOOLKIT_SELECTION_OUTPUTS = ['tile', 'ipsview'];
     protected const VISU_TOOLKIT_ROLES = ['info', 'ok', 'warning', 'error'];
     protected const VISU_TOOLKIT_IPSVIEW_ROLES = ['info', 'ok', 'warning', 'error'];
     protected const VISU_TOOLKIT_BINDINGS = [
@@ -6920,6 +6922,9 @@ class OpenHomeAlarm extends IPSModuleStrict
                 'violet'  => 'Selected areas, focus rings and neutral active controls.'
             ];
             foreach ($this->VisuToolkitColors($ipsView) as $key => $color) {
+                if ($key === 'violet' && method_exists($this, 'VisuToolkitSelectionColors') && $this->VisuToolkitSelectionColors($ipsView)) {
+                    continue;
+                }
                 $items[] = [
                     'type'    => 'Label',
                     'caption' => $this->VisuToolkitColorLabel($key) . ' · ' . $color . ' — ' . $this->Translate($uses[$key])

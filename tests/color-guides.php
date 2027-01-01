@@ -104,7 +104,7 @@ foreach ([
     '--oha-text: var(--symc-text);',
     '--oha-heading: var(--symc-heading);',
     '--oha-subheading: var(--symc-subheading);',
-    '--oha-accent: var(--visu-toolkit-violet, var(--symc-accent));',
+    '--oha-accent: var(--visu-toolkit-design-accent, var(--visu-toolkit-violet, var(--symc-accent)));',
     '--oha-success: var(--visu-toolkit-ok, var(--symc-success));',
     '--oha-warning: var(--visu-toolkit-warning, var(--symc-warning));',
     '--oha-danger: var(--visu-toolkit-error, var(--symc-danger));',

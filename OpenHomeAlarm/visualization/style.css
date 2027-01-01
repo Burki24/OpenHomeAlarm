@@ -21,7 +21,7 @@
     --oha-faint: var(--symc-subtle);
     --oha-icon: var(--symc-muted);
     --oha-line: var(--symc-border);
-    --oha-accent: var(--visu-toolkit-violet, var(--symc-accent));
+    --oha-accent: var(--visu-toolkit-design-accent, var(--visu-toolkit-violet, var(--symc-accent)));
     --oha-accent-soft: color-mix(in srgb, var(--oha-accent) 18%, transparent);
     --oha-success: var(--visu-toolkit-ok, var(--symc-success));
     --oha-info: var(--visu-toolkit-info, var(--symc-info));
@@ -389,7 +389,7 @@ html:not(.oha-ipsview) .oha-shell {
 .oha-partition-target-toggle[aria-pressed="true"] {
     border-color: var(--oha-accent);
     background: var(--oha-accent);
-    color: var(--oha-toolkit-on-accent, var(--oha-accent-contrast, #ffffff));
+    color: var(--visu-toolkit-on-accent, var(--oha-toolkit-on-accent, var(--oha-accent-contrast, #ffffff)));
 }
 
 .oha-partition-target-toggle:hover {
@@ -397,7 +397,7 @@ html:not(.oha-ipsview) .oha-shell {
 }
 
 .oha-partition-target-toggle:focus-visible {
-    outline: 2px solid var(--visu-toolkit-violet, var(--oha-focus));
+    outline: 2px solid var(--visu-toolkit-design-accent, var(--visu-toolkit-violet, var(--oha-focus)));
     outline-offset: 2px;
 }
 
@@ -956,9 +956,9 @@ html:not(.oha-ipsview) .oha-shell {
 }
 
 .oha-delivery-switch[aria-checked="true"] {
-    border-color: var(--oha-accent);
-    background: var(--oha-surface-strong);
-    color: var(--oha-text-active);
+    border-color: var(--visu-toolkit-selection-text, var(--oha-accent));
+    background: var(--visu-toolkit-selection, var(--oha-surface-strong));
+    color: var(--visu-toolkit-selection-text, var(--oha-text-active));
 }
 
 .oha-delivery-switch-track {
@@ -989,7 +989,7 @@ html:not(.oha-ipsview) .oha-shell {
 
 .oha-delivery-switch[aria-checked="true"] .oha-delivery-switch-thumb {
     transform: translateX(16px);
-    background: var(--oha-toolkit-on-accent, var(--oha-accent-contrast, #ffffff));
+    background: var(--visu-toolkit-on-accent, var(--oha-toolkit-on-accent, var(--oha-accent-contrast, #ffffff)));
 }
 
 .oha-delivery-switch:focus-visible {
@@ -1063,16 +1063,15 @@ html:not(.oha-ipsview) .oha-shell {
 }
 
 .oha-mode-button[data-active="true"] {
-    border-color: var(--oha-accent);
-    color: var(--oha-text-active);
-    background-color: var(--oha-surface-strong);
-    background-image: var(--oha-gradient-accent);
+    border-color: var(--visu-toolkit-selection-text, var(--oha-accent));
+    color: var(--visu-toolkit-selection-text, var(--oha-text-active));
+    background: var(--visu-toolkit-selection, var(--oha-gradient-accent) var(--oha-surface-strong));
     box-shadow: inset 0 0 0 var(--oha-border-width) var(--oha-accent-soft);
     opacity: 1;
 }
 
 .oha-mode-button[data-active="true"] .oha-mode-button-copy strong {
-    color: var(--oha-text-active);
+    color: var(--visu-toolkit-selection-text, var(--oha-text-active));
 }
 
 .oha-mode-button[data-can-arm="false"]:not([data-active="true"]) .oha-mode-button-copy strong,
@@ -1084,7 +1083,7 @@ html:not(.oha-ipsview) .oha-shell {
 
 .oha-mode-button[data-active="true"] .oha-mode-icon {
     background: var(--oha-accent);
-    color: var(--oha-toolkit-on-accent, var(--oha-accent-contrast, #ffffff));
+    color: var(--visu-toolkit-on-accent, var(--oha-toolkit-on-accent, var(--oha-accent-contrast, #ffffff)));
 }
 
 .oha-mode-icon {
@@ -1183,8 +1182,8 @@ html:not(.oha-ipsview) .oha-shell {
 
 .oha-mode-button[data-can-arm="true"] .oha-mode-action,
 .oha-mode-button[data-active="true"] .oha-mode-action {
-    background: var(--oha-accent-soft);
-    color: var(--oha-accent);
+    background: var(--visu-toolkit-selection, var(--oha-accent-soft));
+    color: var(--visu-toolkit-selection-text, var(--oha-accent));
 }
 
 .oha-control-bar {
@@ -2095,7 +2094,7 @@ html:not(.oha-ipsview) .oha-shell {
     border: var(--oha-border-width) solid var(--oha-accent);
     border-radius: 10px;
     background: var(--oha-accent);
-    color: var(--oha-toolkit-on-accent, var(--oha-text-active));
+    color: var(--visu-toolkit-on-accent, var(--oha-toolkit-on-accent, var(--oha-text-active)));
     cursor: pointer;
     font-weight: 700;
 }
@@ -2815,8 +2814,7 @@ html.oha-ipsview .oha-hero {
 }
 
 html.oha-ipsview .oha-mode-button[data-active="true"] {
-    background-color: var(--oha-surface-strong);
-    background-image: var(--oha-gradient-accent);
+    background: var(--visu-toolkit-selection, var(--oha-gradient-accent) var(--oha-surface-strong));
 }
 
 html.oha-ipsview .oha-mode-button[data-can-arm="false"]:not([data-active="true"]),

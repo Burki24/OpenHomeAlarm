@@ -1731,10 +1731,20 @@ und keinen eigenen Backupordner.
 
 ### Farben aus Visu Toolkit
 
+Wähle unter **Gestaltungsquelle** die eigenen Einstellungen, nur die Farben
+oder **Vollständiges Design aus Visu Toolkit übernehmen**. Dafür benötigt
+die Visu Zentrale ab Toolkit 1.5 eine Kachelvisualisierung mit eigenem Design.
+Die Akzentfarbe hat bei Auswahl und Fokus Vorrang. Fehlt sie, bleibt die
+bisherige Farbzuordnung erhalten.
+
+**Textkontrast der Auswahl automatisch korrigieren** ist standardmäßig aus.
+Bei übernommener Akzentfarbe und weniger als 4,5:1 Kontrast verwendet die
+Auswahl Schwarz oder Weiß. Gespeicherte Farben bleiben erhalten.
+Du kannst die Korrektur für Kachel und IPSView getrennt aktivieren.
+
 Wenn alle Bereiche unscharf sind, öffne unter **Ansicht** den **Kachel-Designer**
 oder **IPSView-Designer**. Bei vorhandener Visu Zentrale wählst du unter
-**Farben aus Visu Toolkit** einmal **Farben übernehmen** oder bei mehreren
-Zentralen die gewünschte Instanz. Speichere die Einstellungen. Beide Ausgaben
+**Gestaltungsquelle** die gewünschte Zentrale und den Umfang der Übernahme. Speichere die Einstellungen. Beide Ausgaben
 haben eine eigene Auswahl. In IPSView gilt sie nur für den eigenen Stil.
 Vorlagen und Stile aus einem Medium bleiben unverändert.
 
@@ -1746,7 +1756,7 @@ Unter **Farbzuordnung** siehst du die tatsächlich übernommenen Farbwerte.
 | Erfolg (`ok`) | Bereit und scharf |
 | Warnung (`warning`) | Ein- und Ausgangsverzögerung, Wartung und Warnungen |
 | Fehler (`error`) | Alarm, Fehler und kritische Zustände |
-| Violett (`violet`) | Auswahl, Fokus und aktive Bedienelemente |
+| Violett (`violet`) | Auswahl, Fokus und aktive Bedienelemente ohne Design-Akzentfarbe |
 | Information (`info`) | Hinweise im Systemprotokoll |
 | Ereignis (`event`) | Sonstige Protokolleinträge |
 
