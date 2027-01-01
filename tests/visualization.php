@@ -476,7 +476,7 @@ assertVisualization(
     'Disabled diagnostics must use the neutral inactive role instead of the green ready-state styling.'
 );
 assertVisualization(
-    str_contains($css, '--oha-accent: var(--visu-toolkit-violet, var(--symc-accent));')
+    str_contains($css, '--oha-accent: var(--visu-toolkit-design-accent, var(--visu-toolkit-violet, var(--symc-accent)));')
         && str_contains($css, '--oha-bg: var(--symc-background);')
         && str_contains($css, '--oha-heading: var(--symc-heading);')
         && str_contains($css, '--oha-subheading: var(--symc-subheading);')

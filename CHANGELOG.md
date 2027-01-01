@@ -73,6 +73,10 @@
 
 ## Neu
 
+- Bei vollständiger Designübernahme aus dem Visu Toolkit hat die Akzentfarbe
+  für Auswahl und Fokus Vorrang. Die automatische Textkorrektur für die Auswahl
+  lässt sich je Ausgabe einschalten und ist zunächst deaktiviert.
+
 - **Farben aus Visu Toolkit** übernimmt mit je einer Auswahl für Kachel
   und IPSView bis zu sieben Farben. Unscharfe und scharfe Bereiche nutzen
   die Rollen Neutral und Erfolg. Die Farbzuordnung zeigt die wirksamen Werte.
