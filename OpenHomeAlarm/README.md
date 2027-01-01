@@ -1731,22 +1731,11 @@ und keinen eigenen Backupordner.
 
 ### Farben aus Visu Toolkit
 
-Wähle unter **Gestaltungsquelle** die eigenen Einstellungen, nur die Farben
-oder **Vollständiges Design aus Visu Toolkit übernehmen**. Dafür benötigt
-die Visu Zentrale ab Toolkit 1.5 eine Kachelvisualisierung mit eigenem Design.
-Die Akzentfarbe hat bei Auswahl und Fokus Vorrang. Fehlt sie, bleibt die
-bisherige Farbzuordnung erhalten.
+[Visu Toolkit einrichten und Gestaltungsquelle wählen](../README.md#visu-toolkit)
 
-**Textkontrast der Auswahl automatisch korrigieren** ist standardmäßig aus.
-Bei übernommener Akzentfarbe und weniger als 4,5:1 Kontrast verwendet die
-Auswahl Schwarz oder Weiß. Gespeicherte Farben bleiben erhalten.
-Du kannst die Korrektur für Kachel und IPSView getrennt aktivieren.
+Wenn alle Bereiche unscharf sind, öffne unter **Ansicht** den **Kachel-Designer** oder **IPSView-Designer**. Wähle unter **Gestaltungsquelle** die Zentrale und den gewünschten Umfang. Speichere mit **Übernehmen**. In IPSView gilt die Auswahl nur für den eigenen Stil. Vorlagen und Stile aus einem Medium bleiben unverändert.
 
-Wenn alle Bereiche unscharf sind, öffne unter **Ansicht** den **Kachel-Designer**
-oder **IPSView-Designer**. Bei vorhandener Visu Zentrale wählst du unter
-**Gestaltungsquelle** die gewünschte Zentrale und den Umfang der Übernahme. Speichere die Einstellungen. Beide Ausgaben
-haben eine eigene Auswahl. In IPSView gilt sie nur für den eigenen Stil.
-Vorlagen und Stile aus einem Medium bleiben unverändert.
+Bei vollständigem Design hat die Akzentfarbe für Auswahl und Fokus Vorrang. Die automatische Kontrastkorrektur kannst du für jede Ausgabe getrennt einschalten. Sie ist zunächst aus.
 
 Unter **Farbzuordnung** siehst du die tatsächlich übernommenen Farbwerte.
 
@@ -1765,7 +1754,7 @@ Unscharf und Scharf schon am Symbol erkennbar sind. Text und Symbole
 kennzeichnen den Zustand auch bei gleichen Farben.
 
 Übernommene Farbfelder sind gesperrt. Deine Werte bleiben gespeichert
-und gelten wieder bei **Aus** oder wenn die Zentrale eine Farbe nicht liefert.
+und gelten wieder bei **Eigene Gestaltung verwenden** oder wenn die Zentrale eine Farbe nicht liefert.
 Bei **Bisherige Einstellung (nur Statusfarben)** bleiben bisherige Verknüpfungen
 und der Vorrang eigener Farbanpassungen erhalten. Die Farbauswahl ändert
 weder Alarmregeln noch Schaltzustände.
