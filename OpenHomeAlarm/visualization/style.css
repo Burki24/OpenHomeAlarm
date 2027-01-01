@@ -956,7 +956,7 @@ html:not(.oha-ipsview) .oha-shell {
 }
 
 .oha-delivery-switch[aria-checked="true"] {
-    border-color: var(--visu-toolkit-selection-text, var(--oha-accent));
+    border-color: var(--oha-accent);
     background: var(--visu-toolkit-selection, var(--oha-surface-strong));
     color: var(--visu-toolkit-selection-text, var(--oha-text-active));
 }
@@ -1063,7 +1063,7 @@ html:not(.oha-ipsview) .oha-shell {
 }
 
 .oha-mode-button[data-active="true"] {
-    border-color: var(--visu-toolkit-selection-text, var(--oha-accent));
+    border-color: var(--oha-accent);
     color: var(--visu-toolkit-selection-text, var(--oha-text-active));
     background: var(--visu-toolkit-selection, var(--oha-gradient-accent) var(--oha-surface-strong));
     box-shadow: inset 0 0 0 var(--oha-border-width) var(--oha-accent-soft);
