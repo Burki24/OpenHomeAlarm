@@ -2,6 +2,9 @@
 
 declare(strict_types=1);
 
+require_once (getenv('SYMCON_MODULE_CI_ROOT') ?: dirname(__DIR__, 2) . '/Symcon_ModuleCI') . '/php-tests/scripts/VisuToolkitCheck.php';
+VisuToolkitCheck::colors(dirname(__DIR__));
+
 const IM_CHANGESTATUS = 10505;
 const IM_CHANGESETTINGS = 10506;
 
@@ -121,6 +124,7 @@ $postState = static function (array $request) use ($dashboard): array
         $_POST = $post;
     }
 };
+VisuToolkitCheck::form(json_decode($dashboard->GetConfigurationForm(), true, 512, JSON_THROW_ON_ERROR)['elements'], 51001);
 foreach (['VisuToolkitDesignSelection', 'IPSViewVisuToolkitDesignSelection'] as $name) {
     assertControlApi(array_column($field($name)['options'][2]['value'], 'value') === [51001, true], 'Each designer must offer the available core.');
 }

@@ -1,0 +1,10 @@
+OpenHomeAlarm/module.php | #8b1e1e | 1
+OpenHomeAlarm/module.php | 0x7fffffff | 1
+OpenHomeAlarm/module.php | 0xffffff | 1
+OpenHomeAlarm/visualization/app.js | #000000 | 1
+OpenHomeAlarm/visualization/app.js | #ffffff | 1
+OpenHomeAlarm/visualization/style.css | #000 | 4
+OpenHomeAlarm/visualization/style.css | #151515 | 1
+OpenHomeAlarm/visualization/style.css | #ffffff | 7
+OpenHomeAlarm/visualization/style.css | rgba(8, 13, 24, 0.2) | 1
+OpenHomeAlarm/visualization/style.css | rgba(8, 13, 24, 0.42) | 2
